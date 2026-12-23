@@ -8,7 +8,7 @@ import { finishExpired } from './attempts.ts'
 import { managedClass } from './classes.ts'
 import { managedExam } from './exams.ts'
 
-const settings = z.object({
+export const settings = z.object({
   opensAt: z.coerce.date().nullable(),
   closesAt: z.coerce.date().nullable(),
   durationMin: z.number().int().min(1, 'Thời gian làm bài ít nhất 1 phút').max(600, 'Thời gian làm bài tối đa 600 phút').nullable(),

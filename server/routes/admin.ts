@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { allow, audit, badRequest, conflict, done, idOf, notFound, userOf, type Ctx } from '../http.ts'
+import { allow, audit, badRequest, conflict, done, idOf, notFound, revokeAccess, userOf, type Ctx } from '../http.ts'
 import { hashPassword, newCode } from '../security.ts'
 import { emailField, nameField } from './auth.ts'
 
@@ -70,7 +70,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: Ctx) {
       [id, body.name ?? null, body.role ?? null, body.status ?? null],
     )
     if (!user) throw notFound()
-    if (body.role || body.status) await db.query('delete from sessions where user_id = $1', [id])
+    if (body.role || body.status) await revokeAccess(db, id)
     await audit(db, req, 'user.update', `${user.email} ${JSON.stringify(body)}`)
     return done(reply)
   })
@@ -85,7 +85,7 @@ export async function adminRoutes(app: FastifyInstance, { db }: Ctx) {
       [id, await hashPassword(password)],
     )
     if (!user) throw notFound()
-    await db.query('delete from sessions where user_id = $1', [id])
+    await revokeAccess(db, id)
     await audit(db, req, 'user.reset_password', user.email)
     return { password }
   })

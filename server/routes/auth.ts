@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
-import { audit, badRequest, conflict, done, HttpError, signedIn, userOf, type Ctx, type User } from '../http.ts'
+import { audit, badRequest, conflict, done, HttpError, revokeAccess, signedIn, userOf, type Ctx, type User } from '../http.ts'
 import { hashPassword, hashToken, newToken, passwordProblem, verifyPassword } from '../security.ts'
 
 const SESSION_DAYS = 7
@@ -120,7 +120,7 @@ export async function authRoutes(app: FastifyInstance, { db, config }: Ctx) {
     const hash = await hashPassword(body.next)
     await db.tx(async (sql) => {
       await sql.query('update users set password_hash = $2, must_change_password = false where id = $1', [user.id, hash])
-      await sql.query('delete from sessions where user_id = $1', [user.id])
+      await revokeAccess(sql, user.id)
       await audit(sql, req, 'password.change')
     })
     await startSession(reply, user.id)

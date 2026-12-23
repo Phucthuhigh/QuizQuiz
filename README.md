@@ -38,6 +38,25 @@ Trong trang soạn đề, bấm **Nhập từ Word** và chọn file `.docx`:
 
 File được đọc ngay trong trình duyệt. **Dán văn bản** dùng cùng quy tắc, đánh dấu đáp án đúng bằng `*`.
 
+## Kết nối AI agent (MCP)
+
+Claude Code, Codex, Cursor và các agent hỗ trợ [MCP](https://modelcontextprotocol.io) có thể xem lớp, soạn đề, giao đề, đọc điểm và chấm tự luận thay giáo viên.
+
+1. Vào **Cài đặt → Kết nối AI → Thêm kết nối**, chọn *Chỉ xem* hoặc *Xem, soạn, giao và chấm*.
+2. Chép lệnh hiện ra và chạy trong terminal. Với Claude Code:
+
+```sh
+claude mcp add --transport http quizquiz http://127.0.0.1:3000/api/mcp --header "Authorization: Bearer <khoá>"
+```
+
+Với Codex, đặt khoá vào biến môi trường `QUIZQUIZ_KEY` rồi chạy:
+
+```sh
+codex mcp add quizquiz --url http://127.0.0.1:3000/api/mcp --bearer-token-env-var QUIZQUIZ_KEY
+```
+
+Agent có đúng quyền của người tạo khoá, không xoá được lớp, đề hay bài làm, và chưa thêm được hình vào đề. Ứng dụng chỉ nhận MCP qua đăng nhập OAuth (như trang web Claude hay ChatGPT) chưa kết nối được.
+
 ## Đưa lên mạng
 
 1. Chép `.env.example` thành `.env`, đặt `NODE_ENV=production`, `PUBLIC_ORIGIN=https://ten-mien-cua-ban`, `DATABASE_URL` trỏ tới Postgres, `DATA_DIR` là thư mục lưu tệp.

@@ -6,6 +6,7 @@ import { useUser } from '../session.ts'
 import { useSignOut } from '../shell.tsx'
 import { applyPrefs, backgrounds, defaultPrefs, themes } from '../theme.ts'
 import { Choices, Field, toastError, useAction } from '../ui.tsx'
+import { AgentKeys } from './agent-keys.tsx'
 
 export function PasswordForm() {
   const user = useUser()
@@ -22,7 +23,7 @@ export function PasswordForm() {
       <Field label={user.mustChangePassword ? 'Mật khẩu tạm' : 'Mật khẩu hiện tại'}>
         <input className="input" name="current" type="password" autoComplete="current-password" required />
       </Field>
-      <Field label="Mật khẩu mới" hint="Ít nhất 10 ký tự. Các thiết bị khác sẽ bị đăng xuất.">
+      <Field label="Mật khẩu mới" hint="Ít nhất 10 ký tự. Các thiết bị khác bị đăng xuất, AI đã kết nối bị ngắt.">
         <input className="input" name="next" type="password" autoComplete="new-password" required minLength={10} maxLength={128} />
       </Field>
       <div><button className="btn primary" disabled={busy}>Đổi mật khẩu</button></div>
@@ -146,6 +147,7 @@ export function SettingsPage() {
           <PasswordForm />
         </section>
       </div>
+      {user.role !== 'student' && <AgentKeys />}
     </div>
   )
 }

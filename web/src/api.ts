@@ -56,6 +56,7 @@ export type FileInfo = { id: string; name: string; mime: string; size: number }
 export type Account = { id: string; email: string; name: string; role: Role; status: 'active' | 'pending' | 'disabled'; createdAt: string }
 export type Paged<K extends string, T> = Record<K, T[]> & { total: number; pageSize: number }
 export type AuditEntry = { id: string; at: string; action: string; target: string; ip: string; actor: string | null }
+export type AgentKey = { id: string; name: string; canWrite: boolean; createdAt: string; expiresAt: string; lastUsedAt: string | null }
 export type Overview = { teachers: number; students: number; pending: number; classes: number; exams: number; attempts: number; storageBytes: number }
 
 export class ApiError extends Error {

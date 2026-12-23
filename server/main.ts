@@ -16,6 +16,7 @@ const timers = [
   every(30_000, () => finishExpired(db)),
   every(3600_000, () => sweepFiles(db, config.dataDir)),
   every(3600_000, () => db.query('delete from sessions where expires_at < now()')),
+  every(3600_000, () => db.query('delete from agent_keys where expires_at < now()')),
   every(3600_000, () => db.query(`delete from audit_log where at < now() - interval '1 year'`)),
 ]
 

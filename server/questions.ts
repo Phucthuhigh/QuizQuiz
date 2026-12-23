@@ -9,7 +9,7 @@ const base = {
 }
 const option = z.string().max(1000, 'Phương án quá dài')
 
-const question = z.discriminatedUnion('type', [
+export const question = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('single'), options: z.array(option).min(2).max(6), answer: z.number().int().min(0).max(5).nullable() }),
   z.object({
     ...base,

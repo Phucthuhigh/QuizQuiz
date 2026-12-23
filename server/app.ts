@@ -6,8 +6,9 @@ import rateLimit from '@fastify/rate-limit'
 import fastifyStatic from '@fastify/static'
 import Fastify from 'fastify'
 import { ZodError } from 'zod'
-import { HttpError, type Ctx, type User } from './http.ts'
+import { audit, forbidden, HttpError, type Ctx, type User } from './http.ts'
 import { adminRoutes } from './routes/admin.ts'
+import { agentKeyRoutes } from './routes/agent-keys.ts'
 import { assignmentRoutes } from './routes/assignments.ts'
 import { attemptRoutes } from './routes/attempts.ts'
 import { authRoutes, cookieName } from './routes/auth.ts'
@@ -15,7 +16,8 @@ import { classRoutes } from './routes/classes.ts'
 import { examRoutes } from './routes/exams.ts'
 import { fileRoutes } from './routes/files.ts'
 import { materialRoutes } from './routes/materials.ts'
-import { hashToken } from './security.ts'
+import { mcpRoutes } from './routes/mcp.ts'
+import { hashToken, newToken } from './security.ts'
 
 const dist = join(import.meta.dirname, '../dist')
 const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS'])
@@ -48,6 +50,9 @@ export async function buildApp(ctx: Ctx) {
 
   app.decorateRequest('user', null)
   app.decorateRequest('sessionHash', null)
+  app.decorateRequest('agent', null)
+  // Proves that a request comes from our own MCP tools. An agent key alone opens nothing but /api/mcp.
+  const passCode = newToken()
 
   app.addHook('onRequest', async (req, reply) => {
     // The matched route, never the raw URL: "/%61pi/exams" reaches the same handler as "/api/exams".
@@ -55,10 +60,33 @@ export async function buildApp(ctx: Ctx) {
     if (!route.startsWith('/api/')) return
     reply.header('cache-control', 'no-store')
 
+    const key = /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1]
+
     // CSRF: browsers send Origin on every state-changing request, and scripts cannot forge it.
-    if (!safeMethods.has(req.method)) {
+    // Agents are not browsers and send none; their key is never attached by a browser on its own.
+    if (!safeMethods.has(req.method) && !(key && !req.headers.origin)) {
       const expected = config.origin || `${req.protocol}://${req.host}`
       if (req.headers.origin !== expected) throw new HttpError(403, 'Yêu cầu đến từ trang khác nên bị chặn', 'BAD_ORIGIN')
+    }
+
+    if (key) {
+      if (route !== '/api/mcp' && req.headers['x-agent-call'] !== passCode) return
+      const [found] = await db.query<{ user: User; id: string; name: string; canWrite: boolean; stale: boolean }>(
+        `select k.id, k.name, k.can_write as "canWrite", coalesce(k.last_used_at < now() - interval '1 minute', true) as stale,
+           jsonb_build_object('id', u.id, 'email', u.email, 'name', u.name, 'role', u.role, 'prefs', u.prefs, 'mustChangePassword', false) as user
+         from agent_keys k join users u on u.id = k.user_id
+         where k.token_hash = $1 and k.expires_at > now() and u.status = 'active' and not u.must_change_password and u.role <> 'student'`,
+        [hashToken(key)],
+      )
+      if (!found) return
+      req.user = found.user
+      req.agent = found
+      if (found.stale) await db.query('update agent_keys set last_used_at = now() where id = $1', [found.id])
+      if (route !== '/api/mcp' && !safeMethods.has(req.method)) {
+        if (!found.canWrite) throw forbidden('Kết nối này chỉ được xem')
+        await audit(db, req, 'agent.write', `${found.name}: ${req.method} ${req.url}`)
+      }
+      return
     }
 
     const token = req.cookies[cookieName(config.production)]
@@ -114,6 +142,8 @@ export async function buildApp(ctx: Ctx) {
   await app.register((a) => attemptRoutes(a, ctx), { prefix: '/api/attempts' })
   await app.register((a) => materialRoutes(a, ctx), { prefix: '/api/materials' })
   await app.register((a) => fileRoutes(a, ctx), { prefix: '/api/files' })
+  await app.register((a) => agentKeyRoutes(a, ctx), { prefix: '/api/agent-keys' })
+  await app.register((a) => mcpRoutes(a, { passCode }), { prefix: '/api/mcp' })
 
   const hasWeb = existsSync(dist)
   if (hasWeb) {

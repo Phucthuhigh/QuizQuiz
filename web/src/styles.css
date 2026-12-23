@@ -190,6 +190,7 @@ a.card:hover { transform: translateY(-3px); }
 .empty { display: grid; justify-items: center; gap: 0.6rem; padding: 2rem 1rem; text-align: center; }
 .empty img { height: 9rem; }
 .empty p { max-width: 26rem; color: var(--muted); }
+.snippet { padding: 0.7rem 0.85rem; border-radius: var(--radius-small); background: var(--accent-soft); font: 500 0.85rem/1.5 ui-monospace, 'Cascadia Mono', monospace; overflow-wrap: anywhere; user-select: all; }
 .code { font: 700 1.05rem/1 ui-monospace, 'Cascadia Mono', monospace; letter-spacing: 0.12em; }
 .tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .tabs button { padding: 0.65rem 0.95rem; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font-weight: 600; white-space: nowrap; cursor: pointer; }

@@ -20,6 +20,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     user: User | null
     sessionHash: string | null
+    /** Set when an AI agent's key made the request. */
+    agent: { name: string; canWrite: boolean } | null
   }
 }
 
@@ -61,6 +63,12 @@ export function idOf(req: FastifyRequest): string {
 
 export async function audit(sql: Sql, req: FastifyRequest, action: string, target = '', actorId = req.user?.id ?? null) {
   await sql.query('insert into audit_log (actor_id, action, target, ip) values ($1, $2, $3, $4)', [actorId, action, target, req.ip])
+}
+
+/** Ends every way into an account: signed-in devices and connected agents. */
+export async function revokeAccess(sql: Sql, userId: string) {
+  await sql.query('delete from sessions where user_id = $1', [userId])
+  await sql.query('delete from agent_keys where user_id = $1', [userId])
 }
 
 export const done = (reply: FastifyReply) => reply.code(204).send()
