@@ -1,0 +1,138 @@
+import { useQuery } from '@tanstack/react-query'
+import { Copy, Download, Pencil, Settings2, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { api, type AttemptRow, type Results } from '../api.ts'
+import emptyExam from '../assets/empty-exam.webp'
+import { windowText } from '../assignment-state.ts'
+import { downloadCsv, formatDateTime, formatNumber } from '../format.ts'
+import { sectionsOf } from '../question-types.ts'
+import { Rich } from '../rich.tsx'
+import { Confirm, copy, Empty, Load, useAction } from '../ui.tsx'
+import { AssignDialog } from './assign-dialog.tsx'
+import { examLink } from './assignments.tsx'
+
+const minutes = (t: AttemptRow) => Math.max(1, Math.round((new Date(t.submittedAt!).getTime() - new Date(t.startedAt).getTime()) / 60_000))
+
+/** Ten equal bands of the score scale; a full score belongs to the last one. */
+function ScoreChart({ scores }: { scores: number[] }) {
+  const bands = Array<number>(10).fill(0)
+  for (const s of scores) bands[Math.min(9, Math.floor(s * 10))]!++
+  const top = Math.max(...bands)
+  return (
+    <figure style={{ margin: 0 }}>
+      <div className="chart" role="img" aria-label={`Phân bố điểm: ${bands.map((n, i) => `${i} đến ${i + 1} điểm có ${n} học sinh`).join(', ')}`}>
+        {bands.map((n, i) => <div key={i} title={`${i}–${i + 1} điểm: ${n} học sinh`}>{n > 0 && n}<i style={{ height: `${(n / top) * 80}%` }} /></div>)}
+      </div>
+      <div className="chart-axis" aria-hidden="true">{bands.map((_, i) => <span key={i}>{i}–{i + 1}</span>)}</div>
+    </figure>
+  )
+}
+
+function ResultsView({ data }: { data: Results }) {
+  const navigate = useNavigate()
+  const { busy, run } = useAction()
+  const [dialog, setDialog] = useState<'settings' | 'delete'>()
+  const submitted = data.attempts.filter((t) => t.submittedAt)
+  const best = new Map<string, AttemptRow>()
+  for (const t of submitted) if ((best.get(t.studentId)?.score ?? -1) < t.score!) best.set(t.studentId, t)
+  // Compared on a ten-point scale, whatever the exam adds up to.
+  const scores = [...best.values()].filter((t) => t.maxScore).map((t) => t.score! / t.maxScore!)
+  const average = scores.reduce((a, b) => a + b, 0) / scores.length
+
+  const exportRows = () => downloadCsv(`Kết quả ${data.title}`, [
+    ['Họ và tên', 'Email', 'Điểm', 'Tối đa', 'Bắt đầu', 'Nộp bài', 'Số phút', 'Rời trang'],
+    ...submitted.map((t) => [t.name, t.email, t.score!, t.maxScore!, formatDateTime(t.startedAt), formatDateTime(t.submittedAt!), minutes(t), t.leaves]),
+  ])
+
+  return (
+    <div className="stack loose">
+      <header className="row between">
+        <div>
+          <h1>{data.title}</h1>
+          <p className="muted">{data.className ?? 'Giao bằng link'} · {data.durationMin ? `${data.durationMin} phút` : 'Không tính giờ'} · {windowText(data)}</p>
+        </div>
+        <div className="row">
+          <button className="btn" onClick={() => copy(examLink(data.code), 'link làm bài')}><Copy size={16} />Link làm bài</button>
+          <Link className="btn quiet" to={`/de/${data.examId}`}><Pencil size={16} />Sửa đề</Link>
+          <button className="icon-btn" aria-label="Cài đặt bài giao" title="Cài đặt" onClick={() => setDialog('settings')}><Settings2 size={19} /></button>
+          <button className="icon-btn" aria-label="Xoá bài giao" title="Xoá" onClick={() => setDialog('delete')}><Trash2 size={18} /></button>
+        </div>
+      </header>
+      {!data.attempts.length ? (
+        <div className="card"><Empty image={emptyExam} title="Chưa có ai làm bài" text="Kết quả sẽ hiện ở đây ngay khi học sinh đầu tiên bắt đầu. Mã đề:"><button className="btn code" onClick={() => copy(data.code, 'mã đề')}>{data.code}</button></Empty></div>
+      ) : (
+        <>
+          {scores.length > 0 && (
+            <div className="two">
+              <section className="card stack">
+                <h2>Tổng quan</h2>
+                <div className="stats">
+                  <div className="stat"><b>{scores.length}</b><span className="muted small">học sinh đã nộp</span></div>
+                  <div className="stat"><b>{formatNumber(average * 10)}</b><span className="muted small">điểm trung bình</span></div>
+                  <div className="stat"><b>{formatNumber(Math.max(...scores) * 10)}</b><span className="muted small">điểm cao nhất</span></div>
+                </div>
+                <p className="muted small">Tính theo bài tốt nhất của mỗi học sinh, quy về thang 10.</p>
+              </section>
+              <section className="card stack"><h2>Phân bố điểm</h2><ScoreChart scores={scores} /></section>
+            </div>
+          )}
+          <section className="card stack">
+            <div className="row between"><h2>Bài làm</h2><button className="btn small" disabled={!submitted.length} onClick={exportRows}><Download size={16} />Xuất kết quả</button></div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Học sinh</th><th>Nộp bài</th><th className="right">Số phút</th><th className="right">Rời trang</th><th className="right">Điểm</th></tr></thead>
+                <tbody>
+                  {data.attempts.map((t) => (
+                    <tr key={t.id}>
+                      <td>{t.submittedAt ? <Link to={`/lam-bai/${t.id}`}><b>{t.name}</b></Link> : <b>{t.name}</b>}<div className="muted small">{t.email}</div></td>
+                      <td>{t.submittedAt ? formatDateTime(t.submittedAt) : <span className="tag warn">Đang làm</span>}</td>
+                      <td className="right number">{t.submittedAt && minutes(t)}</td>
+                      <td className="right number">{t.leaves}</td>
+                      <td className="right number">{t.needsGrading ? <span className="tag warn">Chờ chấm</span> : t.submittedAt && <b>{formatNumber(t.score!)}/{formatNumber(t.maxScore!)}</b>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          {data.missing.length > 0 && <section className="card stack tight"><h2>Chưa làm ({data.missing.length})</h2><p>{data.missing.map((m) => m.name).join(', ')}</p></section>}
+          {submitted.length > 0 && (
+            <section className="card stack">
+              <h2>Từng câu</h2>
+              <p className="muted small">Phần trăm điểm cả lớp đạt được. Câu thấp nhất là câu nên chữa trước.</p>
+              {sectionsOf(data.questionList).map((s, i) => (
+                <div key={i} className="stack tight">
+                  <h3>{s.title}</h3>
+                  {s.items.map(({ question: q, number }) => {
+                    const rate = q.points ? submitted.reduce((sum, t) => sum + (t.points[q.id] ?? 0), 0) / (submitted.length * q.points) : 0
+                    return (
+                      <div key={q.id} className="row" style={{ flexWrap: 'nowrap' }}>
+                        <b className="number" style={{ width: '1.6rem' }}>{number}</b>
+                        <div className="grow ellipsis small"><Rich text={q.body.split('\n')[0]!} /></div>
+                        <div className="meter" style={{ width: '7rem', flex: 'none' }}><i style={{ width: `${rate * 100}%` }} /></div>
+                        <span className="number small" style={{ width: '2.8rem', textAlign: 'right' }}>{Math.round(rate * 100)}%</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </section>
+          )}
+        </>
+      )}
+      {dialog === 'settings' && <AssignDialog exam={{ id: data.examId, title: data.title }} assignment={data} onClose={() => setDialog(undefined)} />}
+      {dialog === 'delete' && (
+        <Confirm title="Xoá bài giao?" text={data.attempts.length ? `${data.attempts.length} bài làm cùng điểm số sẽ bị xoá hẳn, không khôi phục được. Nếu chỉ muốn ngừng nhận bài, hãy đặt giờ đóng đề.` : 'Học sinh sẽ không mở được link này nữa. Đề gốc vẫn còn trong kho.'}
+          action="Xoá bài giao" busy={busy} onClose={() => setDialog(undefined)}
+          onConfirm={async () => { if (await run(() => api.del(`/assignments/${data.id}`), 'Đã xoá bài giao')) navigate('/bai-giao') }} />
+      )}
+    </div>
+  )
+}
+
+export function ResultsPage() {
+  const { id } = useParams()
+  const query = useQuery({ queryKey: ['results', id], queryFn: () => api.get<Results>(`/assignments/${id}/results`), refetchInterval: 30_000 })
+  return <Load query={query}>{(data) => <ResultsView data={data} />}</Load>
+}

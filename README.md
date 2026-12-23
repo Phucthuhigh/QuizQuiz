@@ -1,0 +1,62 @@
+# Tô Tròn
+
+Nơi giáo viên quản lý lớp, giao đề, chấm bài và chia sẻ tài liệu. Đề theo đúng cấu trúc thi tốt nghiệp THPT từ 2025: trắc nghiệm, đúng/sai (10 – 25 – 50 – 100%), trả lời ngắn, và thêm tự luận.
+
+## Ba vai trò
+
+| Vai trò | Làm được gì |
+|---|---|
+| Học sinh | Vào lớp bằng mã, làm bài trên phiếu tô, xem điểm và lời giải khi giáo viên cho phép, tải tài liệu |
+| Giáo viên | Tạo lớp, soạn đề hoặc nhập cả đề từ Word, giao đề, chấm tự luận, xem thống kê, xuất bảng điểm, chia sẻ tài liệu |
+| Quản trị viên | Mọi quyền của giáo viên trên toàn hệ thống, thêm duyệt, khoá và tạo tài khoản, cấp lại mật khẩu, xem nhật ký |
+
+Học sinh tự đăng ký là dùng được. Giáo viên tự đăng ký phải chờ quản trị viên duyệt.
+
+## Chạy trên máy
+
+Cần Node.js 24.7 trở lên. Không cần cài cơ sở dữ liệu: khi `DATABASE_URL` trống, hệ thống dùng Postgres nhúng (PGlite) lưu trong `data/`.
+
+```sh
+npm install
+npm run build
+npm run admin -- email-cua-ban@example.com "Họ và tên"
+npm start
+```
+
+Lệnh `admin` in ra mật khẩu tạm. Mở http://127.0.0.1:3000, đăng nhập rồi đặt mật khẩu mới. Với cơ sở dữ liệu nhúng, hãy chạy lệnh này khi máy chủ đang tắt.
+
+Khi lập trình, chạy `npm run dev` (máy chủ) và `npm run dev:web` (giao diện ở cổng 5173). Kiểm tra bằng `npm run typecheck` và `npm test`.
+
+## Nhập đề từ Word
+
+Trong trang soạn đề, bấm **Nhập từ Word** và chọn file `.docx`:
+
+- Mỗi câu bắt đầu bằng `Câu 1.`, `Câu 2.`…
+- Gạch chân chữ cái của phương án đúng (`A.`) hoặc ý đúng (`a)`).
+- Câu trả lời ngắn có dòng `Đáp án: 7,54`. Có thể thêm dòng `Lời giải:`.
+- Công thức gõ bằng Equation của Word được đổi sang LaTeX, hình được giữ lại. Công thức MathType bị bỏ qua (có cảnh báo). Bảng của Word chỉ giữ lại chữ, nên bảng số liệu hay bảng biến thiên hãy dán dưới dạng hình.
+
+File được đọc ngay trong trình duyệt. **Dán văn bản** dùng cùng quy tắc, đánh dấu đáp án đúng bằng `*`.
+
+## Đưa lên mạng
+
+1. Chép `.env.example` thành `.env`, đặt `NODE_ENV=production`, `PUBLIC_ORIGIN=https://ten-mien-cua-ban`, `DATABASE_URL` trỏ tới Postgres, `DATA_DIR` là thư mục lưu tệp.
+2. Đặt một reverse proxy có HTTPS (Caddy, Nginx…) phía trước và khai `TRUST_PROXY=loopback` nếu proxy chạy cùng máy.
+3. `npm ci && npm run build && npm run admin -- … && npm start`, và để systemd hoặc công cụ tương tự giữ tiến trình chạy.
+4. Sao lưu hằng ngày cả Postgres lẫn `DATA_DIR`. Thiếu một trong hai thì khôi phục không đủ.
+
+Bảng dữ liệu tự cập nhật khi khởi động. Tệp tải lên nằm trên đĩa của máy chủ, nên hãy chạy một tiến trình duy nhất.
+
+## Cấu trúc
+
+```
+server/            API Fastify, kiểm tra quyền, chấm bài
+  migrations/      lược đồ cơ sở dữ liệu
+  routes/          mỗi nhóm chức năng một file
+web/src/           giao diện React
+  import/          đọc đề từ Word và văn bản
+  pages/           mỗi trang một file
+test/              kiểm thử chức năng, phân quyền và bảo mật
+```
+
+Các biện pháp bảo mật và cách báo lỗi: [SECURITY.md](SECURITY.md).
