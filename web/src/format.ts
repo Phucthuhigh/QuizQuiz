@@ -39,3 +39,10 @@ export function downloadCsv(name: string, rows: (string | number)[][]) {
   link.click()
   URL.revokeObjectURL(link.href)
 }
+
+/** Short label for a class tile: its code if the name has one ("Lớp 12A1" → "12A1"), otherwise initials ("Toán Gia sư" → "TG"). */
+export function monogram(name: string): string {
+  const words = name.normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  const code = words.find((w) => /\d/.test(w) && w.length <= 4)
+  return (code ?? words.slice(0, 2).map((w) => [...w][0]).join('')).toUpperCase()
+}

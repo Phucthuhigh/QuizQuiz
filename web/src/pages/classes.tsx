@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { api, type ClassInfo, type Gradebook, type Material, type Post, type StudentAssignment, type TeacherAssignment } from '../api.ts'
 import emptyClass from '../assets/empty-class.webp'
 import emptyExam from '../assets/empty-exam.webp'
-import { downloadCsv, formatDateTime, formatNumber } from '../format.ts'
+import { downloadCsv, formatDateTime, formatNumber, monogram } from '../format.ts'
 import { useUser } from '../session.ts'
 import { Confirm, copy, Dialog, Empty, Field, Load, Tabs, useAction } from '../ui.tsx'
 import { StudentRows, TeacherRows } from './assignments.tsx'
@@ -18,7 +18,7 @@ export function ClassTile({ info }: { info: ClassInfo }) {
   return (
     <Link className="card class-tile" to={`/lop/${info.id}`}>
       <div className="row between">
-        <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{info.name.slice(0, 3)}</span>
+        <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{monogram(info.name)}</span>
         {info.archived && <span className="tag">Đã lưu trữ</span>}
       </div>
       <div>
@@ -215,7 +215,7 @@ export function ClassPage() {
         <div className="stack loose">
           <header className="row between">
             <div className="row">
-              <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{info.name.slice(0, 3)}</span>
+              <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{monogram(info.name)}</span>
               <div>
                 <h1>{info.name}</h1>
                 <p className="muted">{info.subject} · Khối {info.grade} · {info.teacher} {info.archived && <span className="tag">Đã lưu trữ</span>}</p>
