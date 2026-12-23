@@ -72,7 +72,7 @@ function ResultsView({ data }: { data: Results }) {
                   <div className="stat"><b>{formatNumber(average * 10)}</b><span className="muted small">điểm trung bình</span></div>
                   <div className="stat"><b>{formatNumber(Math.max(...scores) * 10)}</b><span className="muted small">điểm cao nhất</span></div>
                 </div>
-                <p className="muted small">Tính theo bài tốt nhất của mỗi học sinh, quy về thang 10.</p>
+                <p className="muted small">Tính theo bài tốt nhất của mỗi học sinh, quy về thang 10.{submitted.some((t) => t.needsGrading) && ' Chưa gồm câu tự luận đang chờ chấm.'}</p>
               </section>
               <section className="card stack"><h2>Phân bố điểm</h2><ScoreChart scores={scores} /></section>
             </div>
@@ -81,7 +81,7 @@ function ResultsView({ data }: { data: Results }) {
             <div className="row between"><h2>Bài làm</h2><button className="btn small" disabled={!submitted.length} onClick={exportRows}><Download size={16} />Xuất kết quả</button></div>
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Học sinh</th><th>Nộp bài</th><th className="right">Số phút</th><th className="right">Rời trang</th><th className="right">Điểm</th></tr></thead>
+                <thead><tr><th>Học sinh</th><th>Nộp bài</th><th className="right">Số phút</th><th className="right">Rời trang</th><th className="right">Điểm</th><th /></tr></thead>
                 <tbody>
                   {data.attempts.map((t) => (
                     <tr key={t.id}>
@@ -90,6 +90,7 @@ function ResultsView({ data }: { data: Results }) {
                       <td className="right number">{t.submittedAt && minutes(t)}</td>
                       <td className="right number">{t.leaves}</td>
                       <td className="right number">{t.needsGrading ? <span className="tag warn">Chờ chấm</span> : t.submittedAt && <b>{formatNumber(t.score!)}/{formatNumber(t.maxScore!)}</b>}</td>
+                      <td className="right">{t.submittedAt && <Link className="btn small quiet" to={`/lam-bai/${t.id}`}>{t.needsGrading ? 'Chấm bài' : 'Xem bài'}</Link>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -105,13 +106,18 @@ function ResultsView({ data }: { data: Results }) {
                 <div key={i} className="stack tight">
                   <h3>{s.title}</h3>
                   {s.items.map(({ question: q, number }) => {
+                    const waiting = submitted.some((t) => t.points[q.id] === null)
                     const rate = q.points ? submitted.reduce((sum, t) => sum + (t.points[q.id] ?? 0), 0) / (submitted.length * q.points) : 0
                     return (
                       <div key={q.id} className="row" style={{ flexWrap: 'nowrap' }}>
                         <b className="number" style={{ width: '1.6rem' }}>{number}</b>
                         <div className="grow ellipsis small"><Rich text={q.body.split('\n')[0]!} /></div>
-                        <div className="meter" style={{ width: '7rem', flex: 'none' }}><i style={{ width: `${rate * 100}%` }} /></div>
-                        <span className="number small" style={{ width: '2.8rem', textAlign: 'right' }}>{Math.round(rate * 100)}%</span>
+                        {waiting ? <span className="tag warn">Chờ chấm</span> : (
+                          <>
+                            <div className="meter" style={{ width: '7rem', flex: 'none' }}><i style={{ width: `${rate * 100}%` }} /></div>
+                            <span className="number small" style={{ width: '2.8rem', textAlign: 'right' }}>{Math.round(rate * 100)}%</span>
+                          </>
+                        )}
                       </div>
                     )
                   })}

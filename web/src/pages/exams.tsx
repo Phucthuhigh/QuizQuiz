@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { CopyPlus, Plus, Search, Send, Trash2 } from 'lucide-react'
+import { ChartColumn, CopyPlus, Plus, Search, Send, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { api, type ExamInfo } from '../api.ts'
@@ -58,9 +58,9 @@ export function ExamsPage() {
                     <li key={e.id}>
                       <div className="grow">
                         <Link className="title" to={`/de/${e.id}`}>{e.title}</Link>
-                        <div className="muted small">{e.subject} · Khối {e.grade} · {e.questions} câu · sửa {formatDay(e.updatedAt)}{user.role === 'admin' && ` · ${e.owner}`}</div>
+                        <div className="muted small">{e.subject} · Khối {e.grade} · {e.questions} câu · sửa {formatDay(e.updatedAt)}{e.assignments > 0 && ` · đã giao ${e.assignments} lần`}{user.role === 'admin' && ` · ${e.owner}`}</div>
                       </div>
-                      {e.assignments > 0 && <span className="tag accent">Đã giao {e.assignments} lần</span>}
+                      {e.assignments > 0 && <Link className="btn small quiet" to={`/bai-giao?de=${e.id}`}><ChartColumn size={15} />Kết quả</Link>}
                       <button className="btn small" disabled={!e.questions} onClick={() => setAssigning(e)}><Send size={15} />Giao đề</button>
                       <button className="icon-btn" disabled={busy} aria-label={`Nhân bản ${e.title}`} title="Nhân bản" onClick={() => run(() => api.post(`/exams/${e.id}/copy`), 'Đã nhân bản đề')}><CopyPlus size={17} /></button>
                       <button className="icon-btn" aria-label={`Xoá ${e.title}`} title="Xoá" onClick={() => setRemoving(e)}><Trash2 size={17} /></button>
