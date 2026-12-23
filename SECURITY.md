@@ -21,6 +21,7 @@ Dùng mục **Security → Report a vulnerability** của kho mã này. Đừng 
 
 ## Giới hạn đã biết
 
+- Giáo viên thêm đồng nghiệp bằng email, nên thử một email sẽ biết nó có phải tài khoản giáo viên hay không. Chỉ giáo viên thử được, tối đa 15 lần mỗi phút.
 - Chưa có xác thực hai lớp và chưa gửi email. Quản trị viên cấp lại mật khẩu bằng tay.
 - Số lần rời trang chỉ là gợi ý cho giáo viên, không chứng minh gian lận.
 - AI đã kết nối đọc bài làm của học sinh, nên một bài làm có thể chứa lời dụ AI làm việc khác. Máy chủ dặn AI coi đó là dữ liệu nhưng không thể bảo đảm; hãy dùng khoá *Chỉ xem* khi không cần AI thay đổi gì.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { PASSWORD, classroom, examBody, sampleQuestions, settings, startApp } from './helpers.ts'
 
@@ -136,4 +137,85 @@ test('server errors do not leak details', async () => {
   assert.equal(res.statusCode, 401)
   const bad = await teacher.send('POST', '/exams', Buffer.from('{oops'), { 'content-type': 'application/json' })
   assert.deepEqual([bad.status, bad.body.message], [400, 'Yêu cầu không hợp lệ'])
+})
+
+test('a student with the code waits until a teacher lets them in', async () => {
+  const { teacher, classId, joinCode, assignmentId } = await classroom(signIn)
+  const [asking, refused, stranger] = [await signIn('student'), await signIn('student'), await signIn('student')]
+  for (const s of [asking, refused]) assert.deepEqual((await s.post('/classes/join', { code: joinCode })).body, { id: classId, pending: true })
+
+  const [seen] = (await asking.get('/classes')).body
+  assert.deepEqual([seen.pending, seen.students, seen.joinCode], [true, 0, undefined])
+  assert.equal((await asking.get(`/classes/${classId}`)).status, 404)
+  assert.equal((await asking.post('/attempts', { assignmentId })).status, 404)
+  assert.deepEqual((await asking.get('/assignments')).body, [])
+  assert.equal((await asking.post(`/classes/${classId}/members`, { studentIds: [asking.id] })).status, 404, 'nobody lets themself in')
+
+  assert.equal((await teacher.get('/classes')).body[0].waiting, 2)
+  assert.equal((await teacher.get(`/classes/${classId}/gradebook`)).body.requests.length, 2)
+  assert.equal((await teacher.del(`/classes/${classId}/requests/${refused.id}`)).status, 204)
+  const approved = await teacher.post(`/classes/${classId}/members`, { studentIds: [asking.id, refused.id, stranger.id] })
+  assert.deepEqual(approved.body, { added: 1 }, 'only those still asking get in')
+  assert.equal((await asking.get(`/classes/${classId}`)).status, 200)
+  assert.equal((await refused.get(`/classes/${classId}`)).status, 404)
+  assert.deepEqual((await asking.post('/classes/join', { code: joinCode })).body, { id: classId, pending: false })
+
+  await stranger.post('/classes/join', { code: joinCode })
+  assert.equal((await stranger.del(`/classes/${classId}/membership`)).status, 204)
+  assert.deepEqual((await stranger.get('/classes')).body, [], 'a request can be taken back')
+})
+
+test('a second teacher shares the class, but not the owner’s own rights', async () => {
+  const essay = [{ id: randomUUID(), type: 'essay' as const, body: 'Chứng minh', points: 10, imageId: null, explanation: '' }]
+  const { teacher, student, classId, examId, assignmentId } = await classroom(signIn, {}, essay)
+  const [helper, other] = [await signIn('teacher'), await signIn('teacher')]
+  const add = (by: typeof teacher, email: string) => by.post(`/classes/${classId}/teachers`, { email })
+  assert.equal((await add(helper, helper.email)).status, 404, 'nobody adds themself')
+  assert.equal((await add(teacher, student.email)).status, 404, 'a student cannot teach')
+  assert.equal((await add(teacher, helper.email)).status, 204)
+  assert.equal((await add(teacher, helper.email)).status, 409)
+  assert.equal((await add(teacher, teacher.email)).status, 409)
+
+  const file = (await teacher.upload('bai.pdf', PDF)).body.id
+  await teacher.post('/materials', { title: 'Của chủ lớp', description: '', topic: '', classIds: [classId], fileId: file, url: null })
+  const work = (await student.upload('lam.png', PNG)).body.id
+  const attempt = (await student.post('/attempts', { assignmentId })).body.id
+  assert.equal((await student.post(`/attempts/${attempt}/submit`, { answers: { [essay[0]!.id]: { text: 'x', files: [work] } } })).status, 204)
+  const mark = (by: typeof teacher, points: number) => by.put(`/attempts/${attempt}/marks`, { questionId: essay[0]!.id, points, comment: '' })
+
+  const pages = [`/classes/${classId}`, `/classes/${classId}/gradebook`, `/assignments/${assignmentId}/results`, `/attempts/${attempt}`, `/files/${file}`, `/files/${work}`]
+  for (const url of pages) {
+    assert.equal((await helper.get(url)).status, 200, url)
+    assert.equal((await other.get(url)).status, 404, url)
+  }
+  assert.equal((await mark(helper, 7)).status, 204)
+  assert.equal((await mark(other, 1)).status, 404)
+  assert.equal((await helper.get('/materials')).body[0].canEdit, false)
+  assert.deepEqual((await other.get('/materials')).body, [])
+
+  // The owner's own things stay the owner's.
+  assert.equal((await helper.get(`/exams/${examId}`)).status, 404)
+  assert.equal((await helper.del(`/assignments/${assignmentId}`)).status, 403)
+  assert.equal((await helper.put(`/assignments/${assignmentId}`, settings)).status, 403)
+  assert.equal((await helper.put(`/classes/${classId}/archived`, { archived: true })).status, 403)
+  assert.equal((await add(helper, other.email)).status, 403)
+  assert.equal((await helper.del(`/classes/${classId}/teachers/${teacher.id}`)).status, 403)
+
+  const ownExam = (await helper.post('/exams', examBody())).body.id
+  const given = await helper.post('/assignments', { examId: ownExam, classIds: [classId], ...settings })
+  assert.equal(given.status, 201, given.raw)
+  const theirs = given.body.ids[0]
+  const second = (await student.post('/attempts', { assignmentId: theirs })).body.id
+  await helper.post('/materials', { title: 'Của người dạy cùng', description: '', topic: '', classIds: [classId], fileId: null, url: 'https://example.test' })
+  assert.equal((await teacher.get(`/assignments/${theirs}/results`)).body.canEdit, true)
+  assert.equal((await student.get('/materials')).body.length, 2)
+  assert.equal((await student.get(`/classes/${classId}`)).body.teachers, undefined)
+
+  // Once removed, they lose the students' work, even on an exam of their own.
+  assert.equal((await teacher.del(`/classes/${classId}/teachers/${helper.id}`)).status, 204)
+  for (const url of [...pages, `/assignments/${theirs}/results`, `/attempts/${second}`]) assert.equal((await helper.get(url)).status, 404, url)
+  assert.deepEqual((await helper.get(`/assignments/by-exam/${ownExam}/results`)).body.attempts, [])
+  assert.deepEqual((await helper.get('/assignments')).body, [])
+  assert.equal((await student.get('/materials')).body.length, 1)
+  assert.equal((await teacher.del(`/assignments/${theirs}`)).status, 204)
 })

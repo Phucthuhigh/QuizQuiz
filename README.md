@@ -6,11 +6,13 @@ Nơi giáo viên quản lý lớp, giao đề, chấm bài và chia sẻ tài li
 
 | Vai trò | Làm được gì |
 |---|---|
-| Học sinh | Vào lớp bằng mã, làm bài trên phiếu tô, xem điểm và lời giải khi giáo viên cho phép, tải tài liệu |
-| Giáo viên | Tạo lớp, soạn đề hoặc nhập cả đề từ Word, giao đề, chấm tự luận, xem thống kê, xuất bảng điểm, chia sẻ tài liệu |
+| Học sinh | Xin vào lớp bằng mã, làm bài trên phiếu tô, xem điểm và lời giải khi giáo viên cho phép, tải tài liệu |
+| Giáo viên | Tạo lớp, duyệt học sinh, thêm giáo viên dạy cùng, soạn đề hoặc nhập cả đề từ Word, giao đề, chấm tự luận, xem thống kê, xuất bảng điểm, chia sẻ tài liệu |
 | Quản trị viên | Mọi quyền của giáo viên trên toàn hệ thống, thêm duyệt, khoá và tạo tài khoản, cấp lại mật khẩu, xem nhật ký |
 
 Học sinh tự đăng ký là dùng được. Giáo viên tự đăng ký phải chờ quản trị viên duyệt.
+
+Một lớp có thể có nhiều giáo viên. Mọi giáo viên của lớp duyệt học sinh, đăng bài, giao đề của mình, xem điểm và chấm bài. Chỉ người tạo lớp thêm bớt giáo viên và lưu trữ lớp; chỉ người giao đề hoặc người tạo lớp sửa và xoá bài giao. Kho đề và tài liệu gốc vẫn là của riêng từng người.
 
 ## Chạy trên máy
 

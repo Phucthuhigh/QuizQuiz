@@ -7,6 +7,8 @@ import type { FastifyInstance } from 'fastify'
 import type { Db } from '../db.ts'
 import { badRequest, HttpError, idOf, notFound, signedIn, userOf, type Ctx, type Role } from '../http.ts'
 import { newToken } from '../security.ts'
+import { teachesAssignment } from './assignments.ts'
+import { teachesClass } from './classes.ts'
 
 const MB = 1024 * 1024
 const MAX_FILE = 25 * MB
@@ -92,10 +94,15 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
               join class_members me on me.class_id = mc.class_id where m.file_id = f.id and me.student_id = $3)
          or exists (select 1 from exams e where e.file_ids @> array[f.id] and (e.owner_id = $3
               or exists (select 1 from attempts t join assignments a on a.id = t.assignment_id where a.exam_id = e.id and t.student_id = $3)))
-         or exists (select 1 from attempts t join assignments a on a.id = t.assignment_id join exams e on e.id = a.exam_id
-              where t.file_ids @> array[f.id] and e.owner_id = $3)
-         or exists (select 1 from materials m where m.file_id = f.id and m.owner_id = $3))`,
-      [id, user.role === 'admin', user.id],
+         or exists (select 1 from materials m where m.file_id = f.id and m.owner_id = $3)
+         or ($4 and (
+           exists (select 1 from materials m join material_classes mc on mc.material_id = m.id join classes c on c.id = mc.class_id
+              where m.file_id = f.id and ${teachesClass('$3')})
+           or exists (select 1 from exams e join assignments a on a.exam_id = e.id left join classes c on c.id = a.class_id
+              where e.file_ids @> array[f.id] and ${teachesAssignment('$3')})
+           or exists (select 1 from attempts t join assignments a on a.id = t.assignment_id join exams e on e.id = a.exam_id
+              left join classes c on c.id = a.class_id where t.file_ids @> array[f.id] and ${teachesAssignment('$3')}))))`,
+      [id, user.role === 'admin', user.id, user.role === 'teacher'],
     )
     if (!file) throw notFound('Không tìm thấy tệp này')
     const inline = file.mime.startsWith('image/') || file.mime === 'application/pdf'

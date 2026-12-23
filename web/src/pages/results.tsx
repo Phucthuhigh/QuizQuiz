@@ -171,9 +171,13 @@ function ResultsView({ data }: { data: Results }) {
         </div>
         <div className="row">
           <button className="btn" onClick={() => copy(examLink(data.code), 'link làm bài')}><Copy size={16} />Link làm bài</button>
-          <Link className="btn quiet" to={`/de/${data.examId}`}><Pencil size={16} />Sửa đề</Link>
-          <button className="icon-btn" aria-label="Cài đặt bài giao" title="Cài đặt" onClick={() => setDialog('settings')}><Settings2 size={19} /></button>
-          <button className="icon-btn" aria-label="Xoá bài giao" title="Xoá" onClick={() => setDialog('delete')}><Trash2 size={18} /></button>
+          {data.ownsExam && <Link className="btn quiet" to={`/de/${data.examId}`}><Pencil size={16} />Sửa đề</Link>}
+          {data.canEdit && (
+            <>
+              <button className="icon-btn" aria-label="Cài đặt bài giao" title="Cài đặt" onClick={() => setDialog('settings')}><Settings2 size={19} /></button>
+              <button className="icon-btn" aria-label="Xoá bài giao" title="Xoá" onClick={() => setDialog('delete')}><Trash2 size={18} /></button>
+            </>
+          )}
         </div>
       </header>
       {!data.attempts.length ? (

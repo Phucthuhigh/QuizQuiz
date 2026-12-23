@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Sql } from '../db.ts'
-import { allow, audit, badRequest, done, idOf, notFound, signedIn, userOf, type Ctx, type User } from '../http.ts'
+import { allow, audit, badRequest, done, forbidden, idOf, notFound, signedIn, userOf, type Ctx, type User } from '../http.ts'
 import { countChoices, examProblem, type Answers, type Question } from '../questions.ts'
 import { newCode } from '../security.ts'
 import { finishExpired } from './attempts.ts'
-import { managedClass } from './classes.ts'
+import { managedClass, teachesClass } from './classes.ts'
 import { managedExam } from './exams.ts'
 
 export const settings = z.object({
@@ -30,12 +30,23 @@ function checkSettings(s: z.infer<typeof settings>) {
 export const scoreVisible = `a.reveal <> 'none'`
 export const answersVisible = `(a.reveal = 'answers' or (a.reveal = 'answers_after_close' and a.closes_at <= now()))`
 
+/** SQL for "this user may see the work handed in": the class's teachers, or the exam's owner when it went out by link. Aliases a, e, c. */
+export const teachesAssignment = (user: string) => `case when a.class_id is null then e.owner_id = ${user} else ${teachesClass(user)} end`
+
 async function managedAssignment(sql: Sql, user: User, id: string) {
-  const [row] = await sql.query<{ id: string; exam_id: string; owner_id: string; class_id: string | null; title: string }>(
-    'select a.id, a.exam_id, a.class_id, e.owner_id, e.title from assignments a join exams e on e.id = a.exam_id where a.id = $1',
-    [id],
+  const [row] = await sql.query<{ id: string; class_id: string | null; title: string; ownsExam: boolean; canEdit: boolean }>(
+    `select a.id, a.class_id, e.title, $2 or e.owner_id = $3 as "ownsExam", $2 or e.owner_id = $3 or coalesce(c.teacher_id = $3, false) as "canEdit"
+     ${joins} where a.id = $1 and ($2 or ${teachesAssignment('$3')})`,
+    [id, user.role === 'admin', user.id],
   )
-  if (!row || (user.role !== 'admin' && row.owner_id !== user.id)) throw notFound('Không tìm thấy bài được giao này')
+  if (!row) throw notFound('Không tìm thấy bài được giao này')
+  return row
+}
+
+/** Changing or deleting it touches everyone's work, so that is up to whoever handed it out or owns the class. */
+async function editableAssignment(sql: Sql, user: User, id: string) {
+  const row = await managedAssignment(sql, user, id)
+  if (!row.canEdit) throw forbidden('Chỉ người giao đề hoặc giáo viên tạo lớp mới làm được việc này')
   return row
 }
 
@@ -53,13 +64,14 @@ const studentColumns = `${columns},
   case when ${scoreVisible} then (select max(t.score) from attempts t where t.assignment_id = a.id and t.student_id = $1) end as "bestScore",
   (select sum((q->>'points')::float8) from jsonb_array_elements(e.questions) q) as "maxScore"`
 
-async function resultsOf(sql: Sql, questions: Question[], column: 'a.id' | 'a.exam_id', id: string) {
+async function resultsOf(sql: Sql, questions: Question[], column: 'a.id' | 'a.exam_id', id: string, user: User) {
   const rows = await sql.query(
     `select t.id, t.student_id as "studentId", u.name, u.email, c.name as "className", t.started_at as "startedAt", t.submitted_at as "submittedAt",
        t.score, t.max_score as "maxScore", t.points, t.needs_grading as "needsGrading", t.leaves, t.answers
-     from attempts t join users u on u.id = t.student_id join assignments a on a.id = t.assignment_id left join classes c on c.id = a.class_id
-     where ${column} = $1 order by u.name, t.started_at`,
-    [id],
+     from attempts t join users u on u.id = t.student_id join assignments a on a.id = t.assignment_id
+       join exams e on e.id = a.exam_id left join classes c on c.id = a.class_id
+     where ${column} = $1 and ($2 or ${teachesAssignment('$3')}) order by u.name, t.started_at`,
+    [id, user.role === 'admin', user.id],
   )
   const answers = rows.filter((t) => t.submittedAt).map((t) => t.answers as Answers)
   return {
@@ -93,7 +105,7 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
          (select count(distinct t.student_id)::int from attempts t where t.assignment_id = a.id and t.submitted_at is not null) as submitted,
          (select count(*)::int from attempts t where t.assignment_id = a.id and t.needs_grading) as "toGrade"
        ${joins} join users u on u.id = e.owner_id
-       where ($1 or e.owner_id = $2) and ($3::uuid is null or a.class_id = $3)
+       where ($1 or ${teachesAssignment('$2')}) and ($3::uuid is null or a.class_id = $3)
        order by a.created_at desc limit 200`,
       [user.role === 'admin', user.id, classId],
     )
@@ -112,7 +124,8 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
       for (const classId of body.classIds.length ? new Set(body.classIds) : [null]) {
         if (classId) {
           const target = await managedClass(sql, user, classId)
-          if (target.teacher_id !== exam.owner_id) throw badRequest('Đề và lớp phải thuộc cùng một giáo viên')
+          const [taught] = await sql.query(`select 1 from classes c where c.id = $1 and ${teachesClass('$2')}`, [classId, exam.owner_id])
+          if (!taught) throw badRequest('Chủ của đề này không dạy lớp đã chọn')
           if (target.archived) throw badRequest('Lớp đã lưu trữ, hãy mở lại lớp trước khi giao đề')
         }
         const [row] = await sql.query<{ id: string }>(
@@ -129,7 +142,7 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
   })
 
   app.put('/:id', { preHandler: allow('teacher') }, async (req, reply) => {
-    const row = await managedAssignment(db, userOf(req), idOf(req))
+    const row = await editableAssignment(db, userOf(req), idOf(req))
     const body = settings.parse(req.body)
     checkSettings(body)
     await db.tx(async (sql) => {
@@ -148,7 +161,7 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
   })
 
   app.delete('/:id', { preHandler: allow('teacher') }, async (req, reply) => {
-    const row = await managedAssignment(db, userOf(req), idOf(req))
+    const row = await editableAssignment(db, userOf(req), idOf(req))
     await db.query('delete from assignments where id = $1', [row.id])
     await audit(db, req, 'assignment.delete', row.title)
     return done(reply)
@@ -161,7 +174,7 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
     await finishExpired(db)
     const [row] = await db.query(
       `select ${studentColumns}, e.description,
-         (a.class_id is null or $2 or e.owner_id = $1
+         (a.class_id is null or $2 or e.owner_id = $1 or ${teachesClass('$1')}
            or exists (select 1 from class_members m where m.class_id = a.class_id and m.student_id = $1)) as allowed
        ${joins} where a.code = $3`,
       [user.id, user.role === 'admin', code.toUpperCase()],
@@ -185,13 +198,14 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
       [row.class_id, row.id],
     )
     const { content, ...info } = assignment as { content: Question[] }
-    return { ...info, ...(await resultsOf(db, content, 'a.id', row.id)), missing }
+    return { ...info, ...(await resultsOf(db, content, 'a.id', row.id, user)), missing, ownsExam: row.ownsExam, canEdit: row.canEdit }
   })
 
   /** One exam across every class it was given to. */
   app.get('/by-exam/:id/results', { preHandler: allow('teacher') }, async (req) => {
-    const exam = await managedExam(db, userOf(req), idOf(req))
+    const user = userOf(req)
+    const exam = await managedExam(db, user, idOf(req))
     await finishExpired(db)
-    return { id: exam.id, title: exam.title, ...(await resultsOf(db, exam.questions, 'a.exam_id', exam.id)) }
+    return { id: exam.id, title: exam.title, ...(await resultsOf(db, exam.questions, 'a.exam_id', exam.id, user)) }
   })
 }

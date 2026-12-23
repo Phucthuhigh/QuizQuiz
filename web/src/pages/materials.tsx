@@ -83,10 +83,10 @@ export function MaterialList({ items }: { items: Material[] }) {
                   <div className="grow">
                     <a className="title" href={m.url ?? fileUrl(m.fileId!)} target="_blank" rel="noopener noreferrer">{m.title}</a>
                     {m.description && <p className="small pre">{m.description}</p>}
-                    <div className="muted small">{m.url ? new URL(m.url).host : formatSize(m.size!)} · {formatDay(m.createdAt)} · {m.classes.length ? m.classes.map((c) => c.name).join(', ') : 'Chưa chia sẻ'}</div>
+                    <div className="muted small">{m.url ? new URL(m.url).host : formatSize(m.size!)} · {formatDay(m.createdAt)}{teaches && !m.canEdit && ` · ${m.owner}`} · {m.classes.length ? m.classes.map((c) => c.name).join(', ') : 'Chưa chia sẻ'}</div>
                   </div>
                   {m.url ? <ExternalLink size={17} aria-hidden="true" /> : <a className="icon-btn" href={fileUrl(m.fileId!)} download={m.fileName!} aria-label={`Tải ${m.title}`} title="Tải về"><Download size={17} /></a>}
-                  {teaches && (
+                  {teaches && m.canEdit && (
                     <>
                       <button className="icon-btn" aria-label={`Sửa ${m.title}`} title="Sửa" onClick={() => setEditing(m)}><Pencil size={17} /></button>
                       <button className="icon-btn" aria-label={`Xoá ${m.title}`} title="Xoá" onClick={() => setRemoving(m)}><Trash2 size={17} /></button>

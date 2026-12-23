@@ -1,25 +1,43 @@
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Copy, Download, Pencil, Plus, RefreshCw, Trash2, UserMinus } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Copy, Download, Pencil, Plus, RefreshCw, Trash2, UserMinus, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { api, type ClassInfo, type Gradebook, type Material, type Post, type StudentAssignment, type TeacherAssignment } from '../api.ts'
+import { api, type ClassDetail, type ClassInfo, type Gradebook, type Material, type Post, type StudentAssignment, type TeacherAssignment } from '../api.ts'
 import emptyClass from '../assets/empty-class.webp'
 import emptyExam from '../assets/empty-exam.webp'
 import { downloadCsv, formatDateTime, formatNumber, monogram } from '../format.ts'
 import { useUser } from '../session.ts'
-import { Confirm, copy, Dialog, Empty, Field, Load, Tabs, useAction } from '../ui.tsx'
+import { Confirm, copy, Dialog, Empty, Field, Load, Tabs, toast, useAction } from '../ui.tsx'
 import { StudentRows, TeacherRows } from './assignments.tsx'
 import { MaterialList } from './materials.tsx'
 
 /** A stable colour offset per class, so each class keeps its own colour in any theme. */
 const shiftOf = (id: string) => (parseInt(id.slice(0, 6), 16) % 6) * 25 - 60
 
+function PendingTile({ info }: { info: ClassInfo }) {
+  const { busy, run } = useAction()
+  return (
+    <div className="card class-tile">
+      <div className="row between">
+        <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{monogram(info.name)}</span>
+        <span className="tag warn">Chờ duyệt</span>
+      </div>
+      <div>
+        <h3>{info.name}</h3>
+        <p className="muted small">{info.subject} · Khối {info.grade} · {info.teacher}</p>
+      </div>
+      <div><button className="btn quiet small" disabled={busy} onClick={() => run(() => api.del(`/classes/${info.id}/membership`), 'Đã huỷ yêu cầu')}>Huỷ yêu cầu</button></div>
+    </div>
+  )
+}
+
 export function ClassTile({ info }: { info: ClassInfo }) {
+  if (info.pending) return <PendingTile info={info} />
   return (
     <Link className="card class-tile" to={`/lop/${info.id}`}>
       <div className="row between">
         <span className="monogram" style={{ '--shift': shiftOf(info.id) } as React.CSSProperties}>{monogram(info.name)}</span>
-        {info.archived && <span className="tag">Đã lưu trữ</span>}
+        {info.archived ? <span className="tag">Đã lưu trữ</span> : !!info.waiting && <span className="tag warn">{info.waiting} chờ duyệt</span>}
       </div>
       <div>
         <h3>{info.name}</h3>
@@ -65,13 +83,18 @@ export function JoinForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const { code } = Object.fromEntries(new FormData(event.currentTarget))
-    let id = ''
-    if (await run(async () => { id = (await api.post<{ id: string }>('/classes/join', { code })).id }, 'Đã vào lớp')) navigate(`/lop/${id}`)
+    const form = event.currentTarget
+    await run(async () => {
+      const { id, pending } = await api.post<{ id: string; pending: boolean }>('/classes/join', { code })
+      if (!pending) return navigate(`/lop/${id}`)
+      form.reset()
+      toast('Đã gửi yêu cầu. Giáo viên duyệt xong là bạn vào được lớp.')
+    })
   }
   return (
     <form className="row" onSubmit={submit}>
       <input className="input code" style={{ width: '12rem' }} name="code" aria-label="Mã lớp" placeholder="MÃ LỚP" required maxLength={20} autoCapitalize="characters" autoComplete="off" />
-      <button className="btn primary" disabled={busy}>Vào lớp</button>
+      <button className="btn primary" disabled={busy}>Xin vào lớp</button>
     </form>
   )
 }
@@ -150,14 +173,82 @@ function ClassAssignments({ classId, teaches }: { classId: string; teaches: bool
   )
 }
 
+function JoinRequests({ classId, requests }: { classId: string; requests: Gradebook['requests'] }) {
+  const { busy, run } = useAction()
+  if (!requests.length) return null
+  const approve = (list: Gradebook['requests'], done: string) => run(() => api.post(`/classes/${classId}/members`, { studentIds: list.map((s) => s.id) }), done)
+  return (
+    <section className="card">
+      <div className="row between">
+        <h2>{requests.length} học sinh chờ duyệt</h2>
+        {requests.length > 1 && <button className="btn small primary" disabled={busy} onClick={() => approve(requests, 'Đã duyệt tất cả')}><Check size={16} />Duyệt tất cả</button>}
+      </div>
+      <ul className="list">
+        {requests.map((s) => (
+          <li key={s.id}>
+            <div className="grow"><b>{s.name}</b><div className="muted small">{s.email} · xin vào {formatDateTime(s.requestedAt)}</div></div>
+            <button className="btn small" disabled={busy} onClick={() => approve([s], `Đã duyệt ${s.name}`)}><Check size={16} />Duyệt</button>
+            <button className="btn small quiet" disabled={busy} onClick={() => run(() => api.del(`/classes/${classId}/requests/${s.id}`), `Đã từ chối ${s.name}`)}><X size={16} />Từ chối</button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function Teachers({ info }: { info: ClassDetail }) {
+  const user = useUser()
+  const navigate = useNavigate()
+  const { busy, run } = useAction()
+  const [email, setEmail] = useState('')
+  const [removing, setRemoving] = useState<{ id: string; name: string }>()
+  const leaving = removing?.id === user.id
+  return (
+    <div className="stack">
+      {info.isOwner && (
+        <form className="card stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => api.post(`/classes/${info.id}/teachers`, { email }), 'Đã thêm giáo viên')) setEmail('') }}>
+          <Field label="Thêm giáo viên bằng email" hint="Người này phải có tài khoản giáo viên. Họ duyệt học sinh, đăng bài, giao đề, xem điểm và chấm bài của lớp được như bạn.">
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={254} autoComplete="off" />
+          </Field>
+          <div><button className="btn primary" disabled={busy}>Thêm giáo viên</button></div>
+        </form>
+      )}
+      <section className="card">
+        <h2>{info.teachers!.length} giáo viên</h2>
+        <ul className="list">
+          {info.teachers!.map((t) => (
+            <li key={t.id}>
+              <div className="grow"><b>{t.name}</b><div className="muted small">{t.email}</div></div>
+              {t.owner ? <span className="tag accent">Tạo lớp</span>
+                : t.id === user.id ? <button className="btn small quiet" onClick={() => setRemoving(t)}>Rời lớp</button>
+                : info.isOwner && <button className="icon-btn" aria-label={`Đưa ${t.name} ra khỏi lớp`} title="Đưa ra khỏi lớp" onClick={() => setRemoving(t)}><UserMinus size={17} /></button>}
+            </li>
+          ))}
+        </ul>
+      </section>
+      {removing && (
+        <Confirm title={leaving ? 'Rời lớp?' : `Đưa ${removing.name} ra khỏi lớp?`}
+          text={`${leaving ? 'Bạn' : 'Giáo viên này'} sẽ không còn xem được lớp. Tài liệu ${leaving ? 'của bạn' : 'của họ'} thôi chia sẻ với lớp. Bài đã giao và điểm của học sinh vẫn giữ nguyên.`}
+          action={leaving ? 'Rời lớp' : 'Đưa ra khỏi lớp'} busy={busy} onClose={() => setRemoving(undefined)}
+          onConfirm={async () => {
+            if (!(await run(() => api.del(`/classes/${info.id}/teachers/${removing.id}`), leaving ? 'Đã rời lớp' : 'Đã đưa giáo viên ra khỏi lớp'))) return
+            if (leaving) navigate('/lop')
+            else setRemoving(undefined)
+          }} />
+      )}
+    </div>
+  )
+}
+
 function GradebookTable({ info }: { info: ClassInfo }) {
   const query = useQuery({ queryKey: ['gradebook', info.id], queryFn: () => api.get<Gradebook>(`/classes/${info.id}/gradebook`) })
   const { busy, run } = useAction()
   const [removing, setRemoving] = useState<{ id: string; name: string }>()
   return (
     <Load query={query}>
-      {({ students, assignments, scores }) => {
-        if (!students.length) return <div className="card"><Empty image={emptyClass} title="Lớp chưa có học sinh" text="Gửi mã lớp cho học sinh. Các em tạo tài khoản rồi nhập mã để vào lớp."><span className="code">{info.joinCode}</span></Empty></div>
+      {({ students, requests, assignments, scores }) => {
+        const waiting = <JoinRequests classId={info.id} requests={requests} />
+        if (!students.length) return requests.length ? waiting : <div className="card"><Empty image={emptyClass} title="Lớp chưa có học sinh" text="Gửi mã lớp cho học sinh. Các em tạo tài khoản, nhập mã, rồi bạn duyệt ở đây."><span className="code">{info.joinCode}</span></Empty></div>
         const byKey = new Map(scores.map((s) => [`${s.studentId} ${s.assignmentId}`, s]))
         const score = (student: string, assignment: string) => byKey.get(`${student} ${assignment}`)
         const exportRows = () => downloadCsv(`Bảng điểm ${info.name}`, [
@@ -165,26 +256,29 @@ function GradebookTable({ info }: { info: ClassInfo }) {
           ...students.map((s) => [s.name, s.email, ...assignments.map((a) => score(s.id, a.id)?.score ?? '')]),
         ])
         return (
-          <div className="card stack">
-            <div className="row between"><h2>{students.length} học sinh</h2><button className="btn small" onClick={exportRows}><Download size={16} />Xuất bảng điểm</button></div>
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>Họ và tên</th>{assignments.map((a) => <th key={a.id} className="right"><Link to={`/bai-giao/${a.id}`} title={a.title}>{a.title.length > 22 ? `${a.title.slice(0, 20)}…` : a.title}</Link></th>)}<th /></tr></thead>
-                <tbody>
-                  {students.map((s) => (
-                    <tr key={s.id}>
-                      <td><b>{s.name}</b><div className="muted small">{s.email}</div></td>
-                      {assignments.map((a) => <td key={a.id} className="right number">{score(s.id, a.id) ? formatNumber(score(s.id, a.id)!.score) : <span className="muted">–</span>}</td>)}
-                      <td className="right"><button className="icon-btn" aria-label={`Đưa ${s.name} ra khỏi lớp`} title="Đưa ra khỏi lớp" onClick={() => setRemoving(s)}><UserMinus size={17} /></button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <div className="stack">
+            {waiting}
+            <div className="card stack">
+              <div className="row between"><h2>{students.length} học sinh</h2><button className="btn small" onClick={exportRows}><Download size={16} />Xuất bảng điểm</button></div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>Họ và tên</th>{assignments.map((a) => <th key={a.id} className="right"><Link to={`/bai-giao/${a.id}`} title={a.title}>{a.title.length > 22 ? `${a.title.slice(0, 20)}…` : a.title}</Link></th>)}<th /></tr></thead>
+                  <tbody>
+                    {students.map((s) => (
+                      <tr key={s.id}>
+                        <td><b>{s.name}</b><div className="muted small">{s.email}</div></td>
+                        {assignments.map((a) => <td key={a.id} className="right number">{score(s.id, a.id) ? formatNumber(score(s.id, a.id)!.score) : <span className="muted">–</span>}</td>)}
+                        <td className="right"><button className="icon-btn" aria-label={`Đưa ${s.name} ra khỏi lớp`} title="Đưa ra khỏi lớp" onClick={() => setRemoving(s)}><UserMinus size={17} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {removing && (
+                <Confirm title={`Đưa ${removing.name} ra khỏi lớp?`} text="Học sinh sẽ không còn thấy bài và tài liệu của lớp. Bài đã nộp vẫn được giữ lại." action="Đưa ra khỏi lớp" busy={busy} onClose={() => setRemoving(undefined)}
+                  onConfirm={async () => { if (await run(() => api.del(`/classes/${info.id}/members/${removing.id}`), 'Đã đưa học sinh ra khỏi lớp')) setRemoving(undefined) }} />
+              )}
             </div>
-            {removing && (
-              <Confirm title={`Đưa ${removing.name} ra khỏi lớp?`} text="Học sinh sẽ không còn thấy bài và tài liệu của lớp. Bài đã nộp vẫn được giữ lại." action="Đưa ra khỏi lớp" busy={busy} onClose={() => setRemoving(undefined)}
-                onConfirm={async () => { if (await run(() => api.del(`/classes/${info.id}/members/${removing.id}`), 'Đã đưa học sinh ra khỏi lớp')) setRemoving(undefined) }} />
-            )}
           </div>
         )
       }}
@@ -197,7 +291,7 @@ function ClassMaterials({ classId }: { classId: string }) {
   return <Load query={query}>{(all) => <MaterialList items={all.filter((m) => m.classes.some((c) => c.id === classId))} />}</Load>
 }
 
-type Tab = 'bang-tin' | 'bai-giao' | 'hoc-sinh' | 'tai-lieu'
+type Tab = 'bang-tin' | 'bai-giao' | 'hoc-sinh' | 'tai-lieu' | 'giao-vien'
 
 export function ClassPage() {
   const { id } = useParams()
@@ -206,7 +300,7 @@ export function ClassPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const tab = (params.get('muc') ?? 'bang-tin') as Tab
-  const query = useQuery({ queryKey: ['class', id], queryFn: () => api.get<ClassInfo & { posts: Post[] }>(`/classes/${id}`) })
+  const query = useQuery({ queryKey: ['class', id], queryFn: () => api.get<ClassDetail>(`/classes/${id}`) })
   const { busy, run } = useAction()
   const [dialog, setDialog] = useState<'edit' | 'code' | 'leave'>()
   return (
@@ -226,10 +320,10 @@ export function ClassPage() {
                 <button className="btn" title="Sao chép mã lớp" onClick={() => copy(info.joinCode!, 'mã lớp')}>Mã lớp <span className="code">{info.joinCode}</span><Copy size={16} /></button>
                 <button className="icon-btn" aria-label="Đổi mã lớp" title="Đổi mã lớp" onClick={() => setDialog('code')}><RefreshCw size={18} /></button>
                 <button className="icon-btn" aria-label="Sửa lớp" title="Sửa lớp" onClick={() => setDialog('edit')}><Pencil size={18} /></button>
-                <button className="icon-btn" disabled={busy} aria-label={info.archived ? 'Mở lại lớp' : 'Lưu trữ lớp'} title={info.archived ? 'Mở lại lớp' : 'Lưu trữ lớp'}
+                {info.isOwner && <button className="icon-btn" disabled={busy} aria-label={info.archived ? 'Mở lại lớp' : 'Lưu trữ lớp'} title={info.archived ? 'Mở lại lớp' : 'Lưu trữ lớp'}
                   onClick={() => run(() => api.put(`/classes/${id}/archived`, { archived: !info.archived }), info.archived ? 'Đã mở lại lớp' : 'Đã lưu trữ lớp')}>
                   {info.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />}
-                </button>
+                </button>}
               </div>
             ) : <button className="btn quiet small" onClick={() => setDialog('leave')}>Rời lớp</button>}
           </header>
@@ -237,12 +331,14 @@ export function ClassPage() {
           <Tabs value={tab} onChange={(muc) => setParams({ muc }, { replace: true })} options={[
             { value: 'bang-tin', label: 'Bảng tin' },
             { value: 'bai-giao', label: 'Bài giao' },
-            ...(teaches ? [{ value: 'hoc-sinh' as const, label: 'Học sinh và điểm' }] : []),
+            ...(teaches ? [{ value: 'hoc-sinh' as const, label: info.waiting ? `Học sinh và điểm (${info.waiting} chờ duyệt)` : 'Học sinh và điểm' }] : []),
             { value: 'tai-lieu', label: 'Tài liệu' },
+            ...(teaches ? [{ value: 'giao-vien' as const, label: 'Giáo viên' }] : []),
           ]} />
           {tab === 'bang-tin' && <Board classId={info.id} posts={info.posts} teaches={teaches} />}
           {tab === 'bai-giao' && <ClassAssignments classId={info.id} teaches={teaches} />}
           {tab === 'hoc-sinh' && teaches && <GradebookTable info={info} />}
+          {tab === 'giao-vien' && teaches && <Teachers info={info} />}
           {tab === 'tai-lieu' && <ClassMaterials classId={info.id} />}
           {dialog === 'edit' && <ClassForm info={info} onClose={() => setDialog(undefined)} />}
           {dialog === 'code' && (
@@ -250,7 +346,7 @@ export function ClassPage() {
               onConfirm={async () => { if (await run(() => api.post(`/classes/${id}/join-code`), 'Đã đổi mã lớp')) setDialog(undefined) }} />
           )}
           {dialog === 'leave' && (
-            <Confirm title="Rời lớp?" text="Bạn sẽ không còn thấy bài và tài liệu của lớp. Muốn vào lại thì cần mã lớp." action="Rời lớp" busy={busy} onClose={() => setDialog(undefined)}
+            <Confirm title="Rời lớp?" text="Bạn sẽ không còn thấy bài và tài liệu của lớp. Muốn vào lại thì phải nhập mã lớp và chờ duyệt." action="Rời lớp" busy={busy} onClose={() => setDialog(undefined)}
               onConfirm={async () => { if (await run(() => api.del(`/classes/${id}/membership`), 'Đã rời lớp')) navigate('/lop') }} />
           )}
         </div>

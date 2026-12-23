@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Sql } from '../db.ts'
 import { allow, audit, badRequest, done, idOf, notFound, signedIn, userOf, type Ctx, type User } from '../http.ts'
+import { teachesClass } from './classes.ts'
 
 const details = z.object({
   title: z.string().trim().min(1, 'Hãy đặt tên tài liệu').max(200, 'Tên tài liệu dài tối đa 200 ký tự'),
@@ -25,8 +26,8 @@ async function managedMaterial(sql: Sql, user: User, id: string) {
 
 async function share(sql: Sql, materialId: string, ownerId: string, classIds: string[]) {
   const ids = [...new Set(classIds)]
-  const owned = await sql.query('select 1 from classes where id = any($1::uuid[]) and teacher_id = $2', [ids, ownerId])
-  if (owned.length !== ids.length) throw badRequest('Tài liệu và lớp phải thuộc cùng một giáo viên')
+  const owned = await sql.query(`select 1 from classes c where c.id = any($1::uuid[]) and ${teachesClass('$2')}`, [ids, ownerId])
+  if (owned.length !== ids.length) throw badRequest('Chủ của tài liệu này không dạy lớp đã chọn')
   await sql.query('delete from material_classes where material_id = $1', [materialId])
   await sql.query('insert into material_classes (material_id, class_id) select $1, unnest($2::uuid[])', [materialId, ids])
 }
@@ -37,20 +38,21 @@ export async function materialRoutes(app: FastifyInstance, { db }: Ctx) {
   app.get('/', async (req) => {
     const user = userOf(req)
     const student = user.role === 'student'
-    // $1: sees everything, $2: the caller. Students only learn about their own classes.
+    // $1: sees everything, $2: the caller. People only learn about their own classes.
     return db.query(
-      `select m.id, m.title, m.description, m.topic, m.url, m.created_at as "createdAt", u.name as owner,
+      `select m.id, m.title, m.description, m.topic, m.url, m.created_at as "createdAt", u.name as owner, ($1 or m.owner_id = $2) as "canEdit",
          m.file_id as "fileId", f.name as "fileName", f.mime, f.size,
          (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name), '[]')
           from material_classes mc join classes c on c.id = mc.class_id
-          where mc.material_id = m.id and ($1 or c.teacher_id = $2
+          where mc.material_id = m.id and ($1 or ${teachesClass('$2')}
             or exists (select 1 from class_members me where me.class_id = c.id and me.student_id = $2))) as classes
        from materials m join users u on u.id = m.owner_id left join files f on f.id = m.file_id
        where ${
          student
            ? `not $1 and exists (select 1 from material_classes mc join class_members me on me.class_id = mc.class_id
                 where mc.material_id = m.id and me.student_id = $2)`
-           : '$1 or m.owner_id = $2'
+           : `$1 or m.owner_id = $2 or exists (select 1 from material_classes mc join classes c on c.id = mc.class_id
+                where mc.material_id = m.id and ${teachesClass('$2')})`
        } order by m.created_at desc`,
       [user.role === 'admin', user.id],
     )

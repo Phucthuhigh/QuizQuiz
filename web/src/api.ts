@@ -7,11 +7,19 @@ export type { Answers, Mark, Prefs, Question, QuestionType, Reveal }
 export type Role = 'admin' | 'teacher' | 'student'
 export type User = { id: string; email: string; name: string; role: Role; mustChangePassword: boolean; prefs: Partial<Prefs> }
 export type ClassInfo = {
-  id: string; name: string; subject: string; grade: number; description: string; archived: boolean; teacher: string; students: number; joinCode?: string
+  id: string; name: string; subject: string; grade: number; description: string; archived: boolean; teacher: string; students: number
+  /** Only for a student: asked to join, not let in yet. */
+  pending?: boolean
+  /** Only for the class's teachers. */
+  joinCode?: string; waiting?: number
+}
+export type ClassDetail = ClassInfo & {
+  posts: Post[]; isOwner: boolean; teachers?: { id: string; name: string; email: string; owner: boolean }[]
 }
 export type Post = { id: string; body: string; createdAt: string; author: string }
 export type Gradebook = {
   students: { id: string; name: string; email: string; joinedAt: string }[]
+  requests: { id: string; name: string; email: string; requestedAt: string }[]
   assignments: { id: string; title: string }[]
   scores: { assignmentId: string; studentId: string; score: number; maxScore: number }[]
 }
@@ -39,7 +47,7 @@ export type ResultSet = {
 }
 export type ExamResults = ResultSet & { id: string; title: string }
 export type Results = AssignmentBase & ResultSet & {
-  examId: string; shuffle: boolean
+  examId: string; shuffle: boolean; ownsExam: boolean; canEdit: boolean
   missing: { id: string; name: string; email: string }[]
 }
 /** A question as an attempt shows it: the key and explanation exist only once released. */
@@ -53,7 +61,7 @@ export type Attempt = {
   leaves?: number; canGrade?: boolean
 }
 export type Material = {
-  id: string; title: string; description: string; topic: string; url: string | null; createdAt: string; owner: string
+  id: string; title: string; description: string; topic: string; url: string | null; createdAt: string; owner: string; canEdit: boolean
   fileId: string | null; fileName: string | null; mime: string | null; size: number | null; classes: { id: string; name: string }[]
 }
 export type FileInfo = { id: string; name: string; mime: string; size: number }

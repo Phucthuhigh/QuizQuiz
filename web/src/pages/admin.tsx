@@ -12,7 +12,8 @@ const roleOptions = (Object.keys(roleNames) as Role[]).map((value) => ({ value, 
 const actionNames: Record<string, string> = {
   login: 'Đăng nhập', 'login.fail': 'Đăng nhập sai', 'password.change': 'Đổi mật khẩu', 'user.register': 'Đăng ký', 'user.create': 'Tạo tài khoản',
   'user.update': 'Sửa tài khoản', 'user.reset_password': 'Cấp lại mật khẩu', 'class.archive': 'Lưu trữ lớp', 'class.restore': 'Mở lại lớp',
-  'class.remove_member': 'Đưa học sinh khỏi lớp', 'exam.delete': 'Xoá đề', 'assignment.create': 'Giao đề', 'assignment.delete': 'Xoá bài giao',
+  'class.approve_member': 'Duyệt học sinh vào lớp', 'class.reject_member': 'Từ chối học sinh', 'class.remove_member': 'Đưa học sinh khỏi lớp',
+  'class.add_teacher': 'Thêm giáo viên vào lớp', 'class.remove_teacher': 'Đưa giáo viên khỏi lớp', 'exam.delete': 'Xoá đề', 'assignment.create': 'Giao đề', 'assignment.delete': 'Xoá bài giao',
   'attempt.mark': 'Chấm tự luận', 'material.delete': 'Xoá tài liệu', 'agent.connect': 'Kết nối AI', 'agent.disconnect': 'Ngắt kết nối AI', 'agent.write': 'AI thực hiện',
 }
 

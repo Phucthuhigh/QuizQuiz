@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Db, Sql } from '../db.ts'
 import { allow, audit, badRequest, conflict, done, forbidden, idOf, notFound, signedIn, userOf, type Ctx } from '../http.ts'
 import { cleanAnswers, makeLayout, type Answers, type Layout, type Mark, type Question } from '../questions.ts'
-import { answersVisible, scoreVisible } from './assignments.ts'
+import { answersVisible, scoreVisible, teachesAssignment } from './assignments.ts'
 import { saveGrade } from './exams.ts'
 
 /** Lets the browser's last save arrive after the countdown reaches zero. */
@@ -19,7 +19,7 @@ const markBody = z.object({
 type OpenAttempt = { id: string; answers: Answers; marks: Record<string, Mark>; questions: Question[] }
 
 const openAttempt = `select t.id, t.answers, t.marks, e.questions from attempts t
-  join assignments a on a.id = t.assignment_id join exams e on e.id = a.exam_id`
+  join assignments a on a.id = t.assignment_id join exams e on e.id = a.exam_id left join classes c on c.id = a.class_id`
 
 async function submit(sql: Sql, attempt: OpenAttempt) {
   await sql.query('update attempts set submitted_at = least(now(), coalesce(deadline, now())) where id = $1', [attempt.id])
@@ -80,14 +80,16 @@ export async function attemptRoutes(app: FastifyInstance, { db }: Ctx) {
     const user = userOf(req)
     await finishExpired(db)
     const [t] = await db.query(
-      `select t.*, u.name as student, e.title, e.owner_id, e.questions, a.code, a.closes_at, a.reveal,
-         ${scoreVisible} as score_visible, ${answersVisible} as answers_visible
+      `select t.*, u.name as student, e.title, e.questions, a.code, a.closes_at, a.reveal,
+         ${scoreVisible} as score_visible, ${answersVisible} as answers_visible,
+         ($2 or ($3 and ${teachesAssignment('$4')})) as teaches
        from attempts t join users u on u.id = t.student_id join assignments a on a.id = t.assignment_id join exams e on e.id = a.exam_id
+         left join classes c on c.id = a.class_id
        where t.id = $1`,
-      [idOf(req)],
+      [idOf(req), user.role === 'admin', user.role === 'teacher', user.id],
     )
-    const teaches = t && (user.role === 'admin' || t.owner_id === user.id)
-    if (!t || (!teaches && t.student_id !== user.id)) throw notFound('Không tìm thấy bài làm này')
+    if (!t || (!t.teaches && t.student_id !== user.id)) throw notFound('Không tìm thấy bài làm này')
+    const teaches = t.teaches as boolean
 
     const submitted = t.submitted_at !== null
     const showScore = submitted && (teaches || t.score_visible)
@@ -156,7 +158,7 @@ export async function attemptRoutes(app: FastifyInstance, { db }: Ctx) {
     const { questionId, points, comment } = markBody.parse(req.body)
     await db.tx(async (sql) => {
       const [attempt] = await sql.query<OpenAttempt>(
-        `${openAttempt} where t.id = $1 and t.submitted_at is not null and ($2 or e.owner_id = $3) for update of t`,
+        `${openAttempt} where t.id = $1 and t.submitted_at is not null and ($2 or ${teachesAssignment('$3')}) for update of t`,
         [idOf(req), user.role === 'admin', user.id],
       )
       if (!attempt) throw notFound('Không tìm thấy bài làm này')

@@ -92,6 +92,7 @@ export async function classroom(signIn: (role: Role) => Promise<Client>, over: P
   const classId = (await teacher.post('/classes', { name: '12A', subject: 'Toán', grade: 12, description: '' })).body.id as string
   const { joinCode } = (await teacher.get(`/classes/${classId}`)).body
   await student.post('/classes/join', { code: joinCode })
+  await teacher.post(`/classes/${classId}/members`, { studentIds: [student.id] })
   const examId = (await teacher.post('/exams', examBody(questions))).body.id as string
   const assigned = await teacher.post('/assignments', { examId, classIds: [classId], ...settings, ...over })
   const assignmentId = assigned.body.ids[0] as string
