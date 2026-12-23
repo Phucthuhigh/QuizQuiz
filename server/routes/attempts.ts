@@ -47,7 +47,7 @@ export async function attemptRoutes(app: FastifyInstance, { db }: Ctx) {
     if (user.role !== 'student') throw forbidden('Chỉ tài khoản học sinh mới làm bài được')
     const { assignmentId } = z.object({ assignmentId: z.uuid() }).parse(req.body)
     await finishExpired(db)
-    return db.tx(async (sql) => {
+    const attempt = await db.tx(async (sql) => {
       // The row lock on the student makes a double click start one attempt, not two.
       await sql.query('select 1 from users where id = $1 for update', [user.id])
       const [a] = await sql.query(
@@ -61,7 +61,7 @@ export async function attemptRoutes(app: FastifyInstance, { db }: Ctx) {
         [assignmentId, user.id],
       )
       if (!a) throw notFound('Không tìm thấy bài được giao này')
-      if (a.open_id) return { id: a.open_id }
+      if (a.open_id) return { id: a.open_id, resumed: true }
       if (a.early) throw forbidden('Đề chưa mở')
       if (a.late) throw forbidden('Đề đã đóng')
       if (a.max_attempts && a.used >= a.max_attempts) throw forbidden('Bạn đã dùng hết số lượt làm bài')
@@ -70,8 +70,10 @@ export async function attemptRoutes(app: FastifyInstance, { db }: Ctx) {
          select id, $2, $3::jsonb, least(now() + duration_min * interval '1 minute', closes_at) from assignments where id = $1 returning id`,
         [a.id, user.id, JSON.stringify(makeLayout(a.questions, a.shuffle))],
       )
-      return reply.code(201).send(row)
+      return { id: row!.id, resumed: false }
     })
+    // Only after the commit: a reply from inside the transaction could reach the student before the attempt exists.
+    return reply.code(attempt.resumed ? 200 : 201).send({ id: attempt.id })
   })
 
   app.get('/:id', async (req) => {

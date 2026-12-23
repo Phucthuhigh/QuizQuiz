@@ -43,12 +43,30 @@ test('two simultaneous starts give one attempt', async () => {
   assert.equal(a.body.id, b.body.id)
 })
 
+test('the reply to a start waits until the attempt is saved', async () => {
+  const { student, assignmentId } = await classroom(signIn)
+  const tx = db.tx
+  let saved = false
+  db.tx = async (work) => {
+    const result = await tx(work)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    saved = true
+    return result
+  }
+  try {
+    assert.equal((await student.post('/attempts', { assignmentId })).status, 201)
+    assert.ok(saved)
+  } finally {
+    db.tx = tx
+  }
+})
+
 test('scores and answers stay hidden until the teacher releases them', async () => {
   const closesAt = new Date(Date.now() + 3600_000).toISOString()
   for (const [reveal, score, answers] of [['none', false, false], ['score', true, false], ['answers_after_close', true, false]] as const) {
     const { student, assignmentId, questions } = await classroom(signIn, { reveal, closesAt })
     const { id } = (await student.post('/attempts', { assignmentId })).body
-    await student.post(`/attempts/${id}/submit`, { answers: rightAnswers(questions) })
+    assert.equal((await student.post(`/attempts/${id}/submit`, { answers: rightAnswers(questions) })).status, 204)
     const res = await student.get(`/attempts/${id}`)
     assert.equal('score' in res.body, score, reveal)
     assert.equal(res.body.questions.length > 0, answers, reveal)
