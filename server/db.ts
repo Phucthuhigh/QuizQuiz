@@ -60,11 +60,15 @@ async function openEmbedded(dir?: string): Promise<Db> {
 
 async function migrate(db: Db) {
   const dir = join(import.meta.dirname, 'migrations')
-  await db.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())')
+  // Serialises concurrent boots: a migration may run only once, and "if not exists" alone does not survive a race.
+  const lock = 'select pg_advisory_xact_lock(7201)'
+  await db.tx(async (sql) => {
+    await sql.query(lock)
+    await sql.query('create table if not exists migrations (name text primary key, applied_at timestamptz not null default now())')
+  })
   for (const name of readdirSync(dir).sort()) {
     await db.tx(async (sql) => {
-      // Serialises concurrent boots so a migration can only run once.
-      await sql.query('select pg_advisory_xact_lock(7201)')
+      await sql.query(lock)
       const [done] = await sql.query('select 1 from migrations where name = $1', [name])
       if (done) return
       const statements = readFileSync(join(dir, name), 'utf8').split(/;\s*$/m)
