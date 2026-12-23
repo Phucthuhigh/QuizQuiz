@@ -42,7 +42,7 @@ export function GatePage({ mode }: { mode: 'login' | 'register' }) {
   return (
     <main className="gate">
       <div className="stack">
-        <span className="brand"><Logo size={34} /> Tô Tròn</span>
+        <span className="brand"><Logo size={34} /> QuizQuiz</span>
         <h1>Giao đề, chấm bài, giữ lớp gọn một chỗ.</h1>
         <p className="muted">Đề đúng cấu trúc thi THPT: trắc nghiệm, đúng/sai, trả lời ngắn và tự luận. Học sinh nộp là có điểm.</p>
         <img className="gate-art" src={hero} alt="" />

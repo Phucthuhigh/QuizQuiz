@@ -1,4 +1,4 @@
-# Tô Tròn
+# QuizQuiz
 
 Nơi giáo viên quản lý lớp, giao đề, chấm bài và chia sẻ tài liệu. Đề theo đúng cấu trúc thi tốt nghiệp THPT từ 2025: trắc nghiệm, đúng/sai (10 – 25 – 50 – 100%), trả lời ngắn, và thêm tự luận.
 

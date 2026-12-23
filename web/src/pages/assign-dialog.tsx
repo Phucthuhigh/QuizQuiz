@@ -48,7 +48,7 @@ export function AssignDialog(props: { exam: { id: string; title: string }; assig
             <Choices label="Giao cho" value={target} onChange={setTarget} options={[{ value: 'class', label: 'Lớp học' }, { value: 'link', label: 'Ai có link' }]} />
             {target === 'class'
               ? <Load query={classes}>{(all) => <ClassPicker classes={all.filter((c) => !c.archived)} value={classIds} onChange={setClassIds} />}</Load>
-              : <p className="muted small">Mọi học sinh có tài khoản Tô Tròn mở được đề bằng link hoặc mã đề.</p>}
+              : <p className="muted small">Mọi học sinh có tài khoản QuizQuiz mở được đề bằng link hoặc mã đề.</p>}
           </div>
         )}
         <div className="two">

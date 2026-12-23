@@ -14,7 +14,7 @@ export const PASSWORD = 'hoa-phuong-do-2026'
 const origin = 'http://localhost'
 
 export async function startApp() {
-  const dataDir = mkdtempSync(join(tmpdir(), 'totron-'))
+  const dataDir = mkdtempSync(join(tmpdir(), 'quizquiz-'))
   const db = await openDb({ url: process.env.TEST_DATABASE_URL })
   const config = { production: false, host: '', port: 0, origin, databaseUrl: '', dataDir, trustProxy: '', logger: false }
   const app = await buildApp({ db, config })

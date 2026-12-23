@@ -142,7 +142,7 @@ test('the sweep removes only old files that nothing uses', async () => {
   await db.query(`update files set created_at = now() - interval '2 days' where id = any($1::uuid[])`, [[used, unused]])
   const { mkdtemp, mkdir } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
-  const dir = await mkdtemp(`${tmpdir()}/totron-sweep-`)
+  const dir = await mkdtemp(`${tmpdir()}/quizquiz-sweep-`)
   await mkdir(`${dir}/uploads`)
   await sweepFiles(db, dir)
   assert.equal((await teacher.get(`/files/${unused}`)).status, 404)

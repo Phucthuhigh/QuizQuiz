@@ -20,7 +20,7 @@ export const backgrounds: { id: Prefs['background']; name: string }[] = [
   { id: 'plain', name: 'Trơn' },
 ]
 
-const KEY = 'totron.prefs'
+const KEY = 'quizquiz.prefs'
 
 /** Last used look, so the page does not flash the default colours while the account loads. */
 export function cachedPrefs(): Prefs {

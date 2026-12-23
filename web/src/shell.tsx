@@ -58,7 +58,7 @@ export function Shell() {
   return (
     <div className="app">
       <aside className="side">
-        <Link className="brand" to="/"><Logo /> Tô Tròn</Link>
+        <Link className="brand" to="/"><Logo /> QuizQuiz</Link>
         <nav className="nav" aria-label="Chính">
           <NavLink to="/" end><Home size={19} />Trang chủ</NavLink>
           <NavLink to="/lop"><Users size={19} />Lớp học</NavLink>
