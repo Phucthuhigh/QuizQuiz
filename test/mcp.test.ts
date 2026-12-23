@@ -68,6 +68,43 @@ test('an agent sees only what its owner may see', async () => {
   assert.equal((await use(key, 'post_announcement', { classId: other.classId, body: 'x' })).failed, true)
 })
 
+test('an agent can send a file from disk and share it, and the upload pass does nothing else', async () => {
+  const { teacher, student, classId } = await classroom(signIn)
+  const key = await keyFor(teacher)
+  const { data } = await use(key, 'start_upload')
+  const { authorization } = data.headers
+  const pdf = Buffer.from('%PDF-1.7 bài 1')
+  const send = (auth: string, content = pdf) =>
+    app.inject({ method: 'POST', url: '/api/files', headers: { ...data.headers, authorization: auth, 'x-file-name': encodeURIComponent('Bài 1.pdf') }, payload: content })
+
+  const sent = await send(authorization)
+  assert.equal(sent.statusCode, 201, sent.body)
+  const fileId = sent.json().id
+  const share = (classIds: string[]) => use(key, 'share_file', { title: 'Bài 1', topic: 'Hàm số', fileId, classIds })
+  assert.equal((await share([(await classroom(signIn)).classId])).failed, true, 'not into someone else’s class')
+  assert.equal((await share([classId])).failed, false)
+  const [shared] = (await student.get('/materials')).body
+  assert.equal(shared.fileName, 'Bài 1.pdf')
+  assert.equal((await student.get(`/files/${fileId}`)).raw, pdf.toString())
+
+  assert.equal((await send(authorization, Buffer.from('<script>'))).statusCode, 400)
+  assert.equal((await send(`Bearer ${key}`)).statusCode, 401, 'the key itself is not a pass')
+  for (const url of ['/api/exams', `/api/files/${fileId}`, '/api/mcp']) {
+    assert.equal((await app.inject({ url, headers: { authorization } })).statusCode, 401, url)
+  }
+  assert.equal((await app.inject({ method: 'POST', url: '/api/materials', headers: { authorization }, payload: {} })).statusCode, 401)
+
+  const realNow = Date.now
+  Date.now = () => realNow() + 16 * 60_000
+  try {
+    assert.equal((await send(authorization)).statusCode, 401, 'expired')
+  } finally {
+    Date.now = realNow
+  }
+  await db.query('delete from agent_keys where user_id = $1', [teacher.id])
+  assert.equal((await send(authorization)).statusCode, 401, 'a removed key takes its passes with it')
+})
+
 test('a key opens the agent endpoint and nothing else', async () => {
   const { teacher, examId } = await classroom(signIn)
   const key = await keyFor(teacher)

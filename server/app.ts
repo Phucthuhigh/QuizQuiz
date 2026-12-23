@@ -16,7 +16,7 @@ import { classRoutes } from './routes/classes.ts'
 import { examRoutes } from './routes/exams.ts'
 import { fileRoutes } from './routes/files.ts'
 import { materialRoutes } from './routes/materials.ts'
-import { mcpRoutes } from './routes/mcp.ts'
+import { mcpRoutes, type UploadPasses } from './routes/mcp.ts'
 import { hashToken, newToken } from './security.ts'
 
 const dist = join(import.meta.dirname, '../dist')
@@ -53,6 +53,9 @@ export async function buildApp(ctx: Ctx) {
   app.decorateRequest('agent', null)
   // Proves that a request comes from our own MCP tools. An agent key alone opens nothing but /api/mcp.
   const passCode = newToken()
+  // Short-lived passes that let an agent send files with a plain HTTP request instead of through its model.
+  // shortcut: kept in memory, move to the database when more than one server process runs.
+  const uploads: UploadPasses = new Map()
 
   app.addHook('onRequest', async (req, reply) => {
     // The matched route, never the raw URL: "/%61pi/exams" reaches the same handler as "/api/exams".
@@ -60,7 +63,11 @@ export async function buildApp(ctx: Ctx) {
     if (!route.startsWith('/api/')) return
     reply.header('cache-control', 'no-store')
 
-    const key = /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1]
+    const bearer = /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1]
+    const pass = route === '/api/files' && req.method === 'POST' && bearer ? uploads.get(hashToken(bearer)) : undefined
+    const uploading = pass !== undefined && pass.expiresAt > Date.now()
+    // The pass stands for the key that asked for it, so removing the key also stops the upload.
+    const key = uploading ? pass.key : bearer
 
     // CSRF: browsers send Origin on every state-changing request, and scripts cannot forge it.
     // Agents are not browsers and send none; their key is never attached by a browser on its own.
@@ -70,7 +77,7 @@ export async function buildApp(ctx: Ctx) {
     }
 
     if (key) {
-      if (route !== '/api/mcp' && req.headers['x-agent-call'] !== passCode) return
+      if (route !== '/api/mcp' && !uploading && req.headers['x-agent-call'] !== passCode) return
       const [found] = await db.query<{ user: User; id: string; name: string; canWrite: boolean; stale: boolean }>(
         `select k.id, k.name, k.can_write as "canWrite", coalesce(k.last_used_at < now() - interval '1 minute', true) as stale,
            jsonb_build_object('id', u.id, 'email', u.email, 'name', u.name, 'role', u.role, 'prefs', u.prefs, 'mustChangePassword', false) as user
@@ -143,7 +150,7 @@ export async function buildApp(ctx: Ctx) {
   await app.register((a) => materialRoutes(a, ctx), { prefix: '/api/materials' })
   await app.register((a) => fileRoutes(a, ctx), { prefix: '/api/files' })
   await app.register((a) => agentKeyRoutes(a, ctx), { prefix: '/api/agent-keys' })
-  await app.register((a) => mcpRoutes(a, { passCode }), { prefix: '/api/mcp' })
+  await app.register((a) => mcpRoutes(a, { passCode, uploads, origin: config.origin }), { prefix: '/api/mcp' })
 
   const hasWeb = existsSync(dist)
   if (hasWeb) {
