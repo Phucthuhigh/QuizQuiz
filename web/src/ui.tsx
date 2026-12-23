@@ -2,6 +2,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
+/** One line of text; hovering shows all of it, but only when it does not fit. */
+export function Cut({ text, className = '', children = text }: { text: string; className?: string; children?: ReactNode }) {
+  return (
+    <div className={`ellipsis ${className}`} onMouseEnter={({ currentTarget: el }) => { el.title = el.scrollWidth > el.clientWidth ? text : '' }}>{children}</div>
+  )
+}
+
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">

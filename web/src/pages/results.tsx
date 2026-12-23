@@ -8,7 +8,7 @@ import { windowText } from '../assignment-state.ts'
 import { downloadCsv, formatDateTime, formatNumber } from '../format.ts'
 import { letters, sectionsOf, statementLetters } from '../question-types.ts'
 import { Rich } from '../rich.tsx'
-import { Confirm, copy, Empty, Load, useAction } from '../ui.tsx'
+import { Confirm, copy, Cut, Empty, Load, useAction } from '../ui.tsx'
 import { AssignDialog } from './assign-dialog.tsx'
 import { examLink } from './assignments.tsx'
 
@@ -137,7 +137,7 @@ function ResultsBody({ data }: { data: ResultSet & { title: string } }) {
                   <div key={q.id} className="stack tight">
                     <div className="row" style={{ flexWrap: 'nowrap' }}>
                       <b className="number" style={{ width: '1.6rem' }}>{number}</b>
-                      <div className="grow ellipsis small"><Rich text={q.body.split('\n')[0]!} /></div>
+                      <Cut className="grow small" text={q.body.split('\n')[0]!}><Rich text={q.body.split('\n')[0]!} /></Cut>
                       {waiting ? <span className="tag warn">Chờ chấm</span> : (
                         <>
                           <div className="meter" style={{ width: '7rem', flex: 'none' }}><i style={{ width: `${rate * 100}%` }} /></div>

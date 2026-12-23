@@ -7,7 +7,7 @@ import success from '../assets/success.webp'
 import { formatClock, formatDateTime, formatNumber } from '../format.ts'
 import { letters, sectionsOf, statementLetters } from '../question-types.ts'
 import { Rich } from '../rich.tsx'
-import { Dialog, Field, Load, Logo, toast, toastError, useAction } from '../ui.tsx'
+import { Cut, Dialog, Field, Load, Logo, toast, toastError, useAction } from '../ui.tsx'
 
 type Essay = { text: string; files: string[] }
 type SetAnswer = (id: string, value: Answers[string]) => void
@@ -143,7 +143,7 @@ function Sheet({ questions, answers, setAnswer, onJump }: { questions: PaperQues
                       }))}
                     </div>
                   )}
-                  {q.type === 'short' && <span className="slot number ellipsis">{(value as string | undefined) ?? ''}</span>}
+                  {q.type === 'short' && <Cut className="slot number" text={(value as string | undefined) ?? ''} />}
                   {q.type === 'essay' && <span className="slot small">{isAnswered(q, value) ? 'Đã có bài làm' : ''}</span>}
                 </li>
               )
@@ -251,7 +251,7 @@ function Writing({ attempt }: { attempt: Attempt }) {
     <>
       <header className="paper-head">
         <div className="grow">
-          <div className="ellipsis"><b>{attempt.title}</b></div>
+          <Cut text={attempt.title}><b>{attempt.title}</b></Cut>
           <div className="muted small" role="status">{answered}/{attempt.questions.length} câu · {statusText}</div>
         </div>
         {left !== null && <span className={`clock ${left < 300_000 ? 'low' : ''}`} role="timer" aria-label="Thời gian còn lại">{formatClock(left)}</span>}
@@ -319,7 +319,7 @@ function Review({ attempt }: { attempt: Attempt }) {
       <header className="paper-head">
         <Link className="brand" to="/"><Logo /></Link>
         <div className="grow">
-          <div className="ellipsis"><b>{attempt.title}</b></div>
+          <Cut text={attempt.title}><b>{attempt.title}</b></Cut>
           <div className="muted small">{attempt.student} · nộp {formatDateTime(attempt.submittedAt!)}{attempt.leaves !== undefined && ` · rời trang ${attempt.leaves} lần`}</div>
         </div>
         <Link className="btn quiet" to={attempt.canGrade ? `/bai-giao/${attempt.assignmentId}` : '/bai-giao'}>{attempt.canGrade ? 'Về kết quả' : 'Về bài giao'}</Link>
