@@ -39,6 +39,7 @@ export const router = createBrowserRouter([
               { path: '/lop/:id', element: <ClassPage /> },
               { path: '/de', element: <ExamsPage /> },
               { path: '/de/:id', lazy: async () => ({ Component: (await import('./pages/exam-editor.tsx')).ExamEditorPage }) },
+              { path: '/de/:id/ket-qua', lazy: async () => ({ Component: (await import('./pages/results.tsx')).ExamResultsPage }) },
               { path: '/bai-giao', element: <AssignmentsPage /> },
               { path: '/bai-giao/:id', lazy: async () => ({ Component: (await import('./pages/results.tsx')).ResultsPage }) },
               { path: '/thi/:code', lazy: async () => ({ Component: (await import('./pages/intro.tsx')).IntroPage }) },

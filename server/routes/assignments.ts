@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import type { Sql } from '../db.ts'
 import { allow, audit, badRequest, done, idOf, notFound, signedIn, userOf, type Ctx, type User } from '../http.ts'
-import { examProblem, type Question } from '../questions.ts'
+import { countChoices, examProblem, type Answers, type Question } from '../questions.ts'
 import { newCode } from '../security.ts'
 import { finishExpired } from './attempts.ts'
 import { managedClass } from './classes.ts'
@@ -52,6 +52,23 @@ const studentColumns = `${columns},
      order by t.submitted_at desc limit 1) as "lastAttemptId",
   case when ${scoreVisible} then (select max(t.score) from attempts t where t.assignment_id = a.id and t.student_id = $1) end as "bestScore",
   (select sum((q->>'points')::float8) from jsonb_array_elements(e.questions) q) as "maxScore"`
+
+async function resultsOf(sql: Sql, questions: Question[], column: 'a.id' | 'a.exam_id', id: string) {
+  const rows = await sql.query(
+    `select t.id, t.student_id as "studentId", u.name, u.email, c.name as "className", t.started_at as "startedAt", t.submitted_at as "submittedAt",
+       t.score, t.max_score as "maxScore", t.points, t.needs_grading as "needsGrading", t.leaves, t.answers
+     from attempts t join users u on u.id = t.student_id join assignments a on a.id = t.assignment_id left join classes c on c.id = a.class_id
+     where ${column} = $1 order by u.name, t.started_at`,
+    [id],
+  )
+  const answers = rows.filter((t) => t.submittedAt).map((t) => t.answers as Answers)
+  return {
+    questionList: questions.map((q) => ({
+      id: q.id, type: q.type, points: q.points, body: q.body, choices: countChoices(q, answers), ...(q.type === 'single' && { answer: q.answer }),
+    })),
+    attempts: rows.map(({ answers: _, ...t }) => t),
+  }
+}
 
 export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
   app.addHook('preHandler', signedIn)
@@ -162,19 +179,19 @@ export async function assignmentRoutes(app: FastifyInstance, { db }: Ctx) {
       `select ${columns}, a.shuffle, a.exam_id as "examId", e.questions as content ${joins} where a.id = $1`,
       [row.id],
     )
-    const attempts = await db.query(
-      `select t.id, t.student_id as "studentId", u.name, u.email, t.started_at as "startedAt", t.submitted_at as "submittedAt",
-         t.score, t.max_score as "maxScore", t.points, t.needs_grading as "needsGrading", t.leaves
-       from attempts t join users u on u.id = t.student_id where t.assignment_id = $1 order by u.name, t.started_at`,
-      [row.id],
-    )
     const missing = await db.query(
       `select u.id, u.name, u.email from class_members m join users u on u.id = m.student_id
        where m.class_id = $1 and not exists (select 1 from attempts t where t.assignment_id = $2 and t.student_id = u.id) order by u.name`,
       [row.class_id, row.id],
     )
     const { content, ...info } = assignment as { content: Question[] }
-    const questions = content.map((q) => ({ id: q.id, type: q.type, points: q.points, body: q.body }))
-    return { ...info, questionList: questions, attempts, missing }
+    return { ...info, ...(await resultsOf(db, content, 'a.id', row.id)), missing }
+  })
+
+  /** One exam across every class it was given to. */
+  app.get('/by-exam/:id/results', { preHandler: allow('teacher') }, async (req) => {
+    const exam = await managedExam(db, userOf(req), idOf(req))
+    await finishExpired(db)
+    return { id: exam.id, title: exam.title, ...(await resultsOf(db, exam.questions, 'a.exam_id', exam.id)) }
   })
 }

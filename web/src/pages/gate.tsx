@@ -31,7 +31,7 @@ export function GatePage({ mode }: { mode: 'login' | 'register' }) {
         const res = await api.post<{ pending: boolean }>('/auth/register', { email, password, name, role })
         if (res.pending) return setPending(true)
       } else await api.post('/auth/login', { email, password })
-      await client.resetQueries({ queryKey: ['me'] })
+      await client.resetQueries()
     } catch (e) {
       setError((e as Error).message)
     } finally {

@@ -113,7 +113,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* App frame: one floating sheet, as in the reference boards */
 .app { display: grid; grid-template-columns: 15rem minmax(0, 1fr); min-height: calc(100dvh - 3rem); margin: 1.5rem auto; width: calc(100% - 3rem); background: var(--shell); border-radius: calc(var(--radius) * 1.5); box-shadow: 0 24px 80px oklch(0.4 0.12 var(--h) / 0.16); }
-.side { position: sticky; top: 1.5rem; height: calc(100dvh - 3rem); display: flex; flex-direction: column; gap: 1.75rem; padding: 1.75rem 0 1.25rem; border-right: 1px solid var(--line); }
+.side { position: sticky; top: 1.5rem; height: calc(100dvh - 3rem); display: flex; flex-direction: column; gap: 1.75rem; padding: 1.75rem 0 1.25rem; overflow-y: auto; }
 .brand { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--ink); font: 750 1.35rem/1 var(--display); letter-spacing: -0.03em; text-decoration: none; }
 .brand svg { color: var(--accent); }
 .side .brand { padding: 0 1.5rem; }
@@ -286,6 +286,7 @@ button.bubble { cursor: pointer; }
 /* Lets a chosen wallpaper glow through; phones skip it because a filter would trap the fixed tab bar. */
 @media (min-width: 54.01rem) {
   .app { background: color-mix(in oklab, var(--shell) 82%, transparent); backdrop-filter: blur(22px); }
+  .main { border-left: 1px solid var(--line); }
 }
 @media (max-width: 68rem) {
   .with-rail { grid-template-columns: minmax(0, 1fr); }
@@ -296,7 +297,7 @@ button.bubble { cursor: pointer; }
 }
 @media (max-width: 54rem) {
   .app { display: block; width: 100%; margin: 0; border-radius: 0; min-height: 100dvh; padding-bottom: 4.5rem; }
-  .side { position: fixed; z-index: 6; inset: auto 0 0; height: auto; padding: 0; border: 0; border-top: 1px solid var(--line); background: var(--shell); }
+  .side { position: fixed; overflow: visible; z-index: 6; inset: auto 0 0; height: auto; padding: 0; border: 0; border-top: 1px solid var(--line); background: var(--shell); }
   .side .brand, .me { display: none; }
   .nav { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; }
   .list > li { flex-wrap: wrap; gap: 0.5rem; }

@@ -130,6 +130,12 @@ export function gradeQuestion(q: Question, answer: Answer | undefined): number |
   return round(q.points * trueFalseShare[right]!)
 }
 
+/** Single choice: how many picked each option. True/false: how many got each statement right. */
+export function countChoices(q: Question, answers: Answers[]): number[] | undefined {
+  if (q.type === 'single') return q.options.map((_, i) => answers.filter((a) => a[q.id] === i).length)
+  if (q.type === 'truefalse') return q.answer.map((key, i) => answers.filter((a) => (a[q.id] as (boolean | null)[] | undefined)?.[i] === key).length)
+}
+
 export type Mark = { points: number; comment: string }
 
 export function gradeAttempt(questions: Question[], answers: Answers, marks: Record<string, Mark>) {

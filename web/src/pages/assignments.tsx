@@ -85,7 +85,7 @@ export function AssignmentsPage() {
           const items = all.filter((a) => `${a.title} ${a.className ?? ''}`.toLowerCase().includes(search.toLowerCase()))
           return (
             <>
-              {examId && <div className="notice row between"><span>Các lần giao đề <b>{all[0]!.title}</b></span><Link to="/bai-giao">Xem mọi bài giao</Link></div>}
+              {examId && <div className="notice row between"><span>Các lần giao đề <b>{all[0]!.title}</b></span><span className="row">{all.length > 1 && <Link className="btn small" to={`/de/${examId}/ket-qua`}><ChartColumn size={15} />Thống kê gộp</Link>}<Link to="/bai-giao">Xem mọi bài giao</Link></span></div>}
               <div className="search"><Search size={17} /><input className="input" type="search" aria-label="Tìm bài giao" placeholder="Tìm theo tên đề hoặc lớp" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
               {student ? (
                 <>

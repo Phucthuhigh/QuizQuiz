@@ -29,13 +29,17 @@ export type StudentAssignment = AssignmentBase & {
 export type TeacherAssignment = AssignmentBase & { examId: string; shuffle: boolean; owner: string; students: number; submitted: number; toGrade: number }
 export type Intro = StudentAssignment & { description: string }
 export type AttemptRow = {
-  id: string; studentId: string; name: string; email: string; startedAt: string; submittedAt: string | null
+  id: string; studentId: string; name: string; email: string; className: string | null; startedAt: string; submittedAt: string | null
   score: number | null; maxScore: number | null; points: Record<string, number | null>; needsGrading: boolean; leaves: number
 }
-export type Results = AssignmentBase & {
-  examId: string; shuffle: boolean
-  questionList: { id: string; type: QuestionType; points: number; body: string }[]
+export type ResultSet = {
+  /** choices: picks per option (single) or right answers per statement (truefalse) */
+  questionList: { id: string; type: QuestionType; points: number; body: string; choices?: number[]; answer?: number | null }[]
   attempts: AttemptRow[]
+}
+export type ExamResults = ResultSet & { id: string; title: string }
+export type Results = AssignmentBase & ResultSet & {
+  examId: string; shuffle: boolean
   missing: { id: string; name: string; email: string }[]
 }
 /** A question as an attempt shows it: the key and explanation exist only once released. */

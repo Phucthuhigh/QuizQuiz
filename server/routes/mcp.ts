@@ -79,6 +79,7 @@ function buildServer(call: Call, canWrite: boolean) {
     call('GET', `/assignments${classId ? `?classId=${classId}` : ''}`))
   read('get_results', 'Kết quả một bài đã giao: điểm từng học sinh, từng câu, ai chưa làm', { assignmentId: id }, ({ assignmentId }) =>
     call('GET', `/assignments/${assignmentId}/results`))
+  read('get_exam_results', 'Kết quả gộp của một đề qua mọi lớp đã giao', { examId: id }, ({ examId }) => call('GET', `/assignments/by-exam/${examId}/results`))
   read('get_attempt', 'Bài làm của một học sinh', { attemptId: id }, ({ attemptId }) => call('GET', `/attempts/${attemptId}`))
   read('list_materials', 'Tài liệu đã chia sẻ', {}, () => call('GET', '/materials'))
 

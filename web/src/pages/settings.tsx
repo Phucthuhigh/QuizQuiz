@@ -3,7 +3,7 @@ import { ImagePlus } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, uploadFile, type Prefs, type User } from '../api.ts'
 import { useUser } from '../session.ts'
-import { useSignOut } from '../shell.tsx'
+import { signOut } from '../shell.tsx'
 import { applyPrefs, backgrounds, defaultPrefs, themes } from '../theme.ts'
 import { Choices, Field, toastError, useAction } from '../ui.tsx'
 import { AgentKeys } from './agent-keys.tsx'
@@ -120,7 +120,6 @@ function Appearance() {
 
 export function SettingsPage() {
   const user = useUser()
-  const signOut = useSignOut()
   const { busy, run } = useAction()
   const [name, setName] = useState(user.name)
   return (

@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { BookOpen, ClipboardCheck, FileText, Home, LogOut, Settings, ShieldCheck, Users } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
@@ -38,22 +37,18 @@ export function SignedIn() {
   )
 }
 
-export function useSignOut() {
-  const client = useQueryClient()
-  return async () => {
-    try {
-      await api.post('/auth/logout')
-      client.clear()
-      client.setQueryData(['me'], null)
-    } catch (error) {
-      toastError(error)
-    }
+/** Loads the sign-in page afresh, so nothing of this person stays in the tab for the next one. */
+export async function signOut() {
+  try {
+    await api.post('/auth/logout')
+    location.assign('/dang-nhap')
+  } catch (error) {
+    toastError(error)
   }
 }
 
 export function Shell() {
   const user = useUser()
-  const signOut = useSignOut()
   const teaches = user.role !== 'student'
   return (
     <div className="app">

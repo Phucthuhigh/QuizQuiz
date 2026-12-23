@@ -166,3 +166,21 @@ test('the sweep removes only old files that nothing uses', async () => {
   assert.equal((await teacher.get(`/files/${unused}`)).status, 404)
   assert.equal((await teacher.get('/materials')).body.length, 1)
 })
+
+test('results count choices and combine every class given the same exam', async () => {
+  const { teacher, student, examId, assignmentId, questions } = await classroom(signIn)
+  const { ids } = (await teacher.post('/assignments', { examId, classIds: [], ...settings })).body
+  const second = await signIn('student')
+  const wrong = { [questions[0]!.id]: 3, [questions[1]!.id]: [false, false, null, true] }
+  for (const [who, assigned, answers] of [[student, assignmentId, rightAnswers(questions)], [second, ids[0], wrong]] as const) {
+    const { id } = (await who.post('/attempts', { assignmentId: assigned })).body
+    assert.equal((await who.post(`/attempts/${id}/submit`, { answers })).status, 204)
+  }
+  const one = (await teacher.get(`/assignments/${assignmentId}/results`)).body
+  assert.deepEqual(one.questionList[0].choices, [0, 1, 0, 0])
+  const all = await teacher.get(`/assignments/by-exam/${examId}/results`)
+  assert.equal(all.body.attempts.length, 2)
+  assert.deepEqual(all.body.questionList.map((q: { choices?: number[] }) => q.choices), [[0, 1, 0, 1], [1, 2, 1, 0], undefined])
+  assert.equal((await (await signIn('teacher')).get(`/assignments/by-exam/${examId}/results`)).status, 404)
+  assert.equal((await student.get(`/assignments/by-exam/${examId}/results`)).status, 403)
+})
