@@ -5,6 +5,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import { after, test } from 'node:test'
+import { setTimeout } from 'node:timers/promises'
 import { sweepFiles } from '../server/routes/files.ts'
 import { fileStore } from '../server/storage.ts'
 import { startApp } from './helpers.ts'
@@ -36,8 +37,9 @@ test('uploads live in the bucket and are still served through the permission che
   const teacher = await signIn('teacher')
   const { status, body } = await teacher.upload('a.pdf', pdf)
   assert.equal(status, 201)
+  assert.equal((await teacher.get(`/files/${body.id}`)).raw.length, pdf.length, 'readable at once')
+  while (readdirSync(uploads).length) await setTimeout(10)
   assert.deepEqual(objects.get(body.id), pdf)
-  assert.deepEqual(readdirSync(uploads), [], 'nothing stays on the disk')
   const opened = await teacher.get(`/files/${body.id}`)
   assert.deepEqual([opened.status, opened.raw.length, opened.headers['content-type']], [200, pdf.length, 'application/pdf'])
   assert.equal((await (await signIn('teacher')).get(`/files/${body.id}`)).status, 404)
@@ -57,18 +59,18 @@ test('files from before the bucket stay readable and then move', async () => {
   broken = true
   await assert.rejects((await fileStore(config)).tidy())
   assert.equal(existsSync(join(uploads, id)), true, 'kept until the bucket has it')
-  assert.equal((await teacher.upload('b.pdf', pdf)).status, 502)
+  assert.equal((await teacher.upload('b.pdf', pdf)).status, 201, 'a broken bucket does not stop uploads')
   broken = false
 
   await (await fileStore(config)).tidy()
-  assert.deepEqual([existsSync(join(uploads, id)), objects.get(id)?.length], [false, pdf.length])
+  assert.deepEqual([readdirSync(uploads), objects.get(id)?.length], [[], pdf.length])
   assert.equal((await teacher.get(`/files/${id}`)).raw.length, pdf.length)
 })
 
-test('a file refused over quota does not stay in the bucket', async () => {
+test('a file refused over quota is not kept', async () => {
   const student = await signIn('student')
   await db.query(`insert into files (owner_id, name, mime, size) values ($1, 'x.pdf', 'application/pdf', $2)`, [student.id, 200 * 1024 * 1024])
   const before = objects.size
   assert.equal((await student.upload('c.pdf', pdf)).status, 413)
-  assert.equal(objects.size, before)
+  assert.deepEqual([objects.size, readdirSync(uploads)], [before, []])
 })

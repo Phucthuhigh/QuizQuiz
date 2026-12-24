@@ -55,7 +55,6 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
     const id = randomUUID()
     const temp = join(store.dir, `${id}.part`)
     let size = 0
-    let stored = false
     const limit = new Transform({
       transform(chunk: Buffer, _encoding, next) {
         size += chunk.length
@@ -67,9 +66,6 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
       const handle = await open(temp)
       const { buffer } = await handle.read(Buffer.alloc(16), 0, 16, 0).finally(() => handle.close())
       if (!type.magic(buffer)) throw badRequest('Nội dung tệp không khớp với đuôi tệp')
-      // Before the transaction, so a slow bucket never holds the database.
-      await store.put(temp, id)
-      stored = true
       const file = await db.tx(async (sql) => {
         // Locking the user keeps parallel uploads from slipping past the quota together.
         await sql.query('select 1 from users where id = $1 for update', [user.id])
@@ -79,13 +75,14 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
           'insert into files (id, owner_id, name, mime, size) values ($1, $2, $3, $4, $5) returning id, name, mime, size',
           [id, user.id, name, type.mime, size],
         )
+        await store.keep(temp, id)
         return row
       })
-      stored = false
+      // Not awaited: a slow or broken bucket must not keep students from handing in. The hourly sweep retries.
+      store.tidy().catch((error) => req.log.error(error))
       return reply.code(201).send(file)
     } finally {
       await rm(temp, { force: true })
-      if (stored) await store.remove(id).catch((error) => req.log.error(error))
     }
   })
 
