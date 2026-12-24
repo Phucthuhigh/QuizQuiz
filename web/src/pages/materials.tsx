@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
-import { Download, ExternalLink, FileText, Image, Link2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft, Atom, BookOpen, Brain, ChevronRight, Code, Download, ExternalLink, FileText, FlaskConical, Globe, Hourglass, Image, Languages, Leaf, Link2, PenLine, Pencil, Plus,
+  Search, Sigma, Trash2,
+} from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { api, fileUrl, MAX_UPLOAD_MB, uploadFile, type ClassInfo, type Material } from '../api.ts'
 import emptyMaterial from '../assets/empty-material.webp'
 import { formatDay, formatSize } from '../format.ts'
 import { useUser } from '../session.ts'
-import { Choices, Confirm, Dialog, Empty, Field, Load, Tabs, useAction } from '../ui.tsx'
+import { Choices, Confirm, Dialog, Empty, Field, Load, useAction } from '../ui.tsx'
 
 export function ClassPicker({ classes, value, onChange }: { classes: ClassInfo[]; value: string[]; onChange: (ids: string[]) => void }) {
   if (!classes.length) return <p className="muted small">Bạn chưa có lớp nào đang hoạt động.</p>
@@ -78,12 +81,13 @@ export function MaterialList({ items }: { items: Material[] }) {
   const [editing, setEditing] = useState<Material>()
   const [removing, setRemoving] = useState<Material>()
   if (!items.length) return <div className="card"><Empty image={emptyMaterial} title="Chưa có tài liệu nào" text={teaches ? 'Thêm bài giảng, đề cương hay đường dẫn rồi chia sẻ với lớp.' : 'Tài liệu giáo viên chia sẻ sẽ hiện ở đây.'} /></div>
+  const subjects = subjectsOf(items)
   const topicsOf = (subject: string) => Map.groupBy(items.filter((m) => (m.subject || noSubject) === subject), (m) => m.topic || 'Tài liệu chung')
   return (
     <div className="stack loose">
-      {subjectsOf(items).map((subject) => (
+      {subjects.map((subject) => (
         <section key={subject} className="stack">
-          <h2>{subject}</h2>
+          {subjects.length > 1 && <h2>{subject}</h2>}
           {[...topicsOf(subject)].map(([topic, group]) => (
             <section key={topic} className="card">
               <h3>{topic}</h3>
@@ -122,33 +126,59 @@ export function MaterialList({ items }: { items: Material[] }) {
   )
 }
 
+const subjectIcons = [
+  [/năng lực|tư duy/i, Brain], [/toán/i, Sigma], [/địa/i, Globe], [/vật l/i, Atom], [/hoá|hóa/i, FlaskConical], [/sinh/i, Leaf], [/văn|tiếng việt/i, PenLine], [/anh|tiếng|ngoại ngữ/i, Languages],
+  [/sử/i, Hourglass], [/tin/i, Code],
+] as const
+
+function SubjectCard({ subject, count }: { subject: string; count: number }) {
+  const Icon = subjectIcons.find(([name]) => name.test(subject))?.[1] ?? BookOpen
+  return (
+    <Link className="card subject-card" to={`?${new URLSearchParams({ mon: subject })}`}>
+      <span className="subject-icon"><Icon size={24} aria-hidden="true" /></span>
+      <div className="grow">
+        <h2>{subject}</h2>
+        <p className="muted small">{count} tài liệu</p>
+      </div>
+      <ChevronRight size={20} aria-hidden="true" />
+    </Link>
+  )
+}
+
+/** The subject cards, or the materials themselves once a subject is open or something is typed. */
+function Browse({ all, subject }: { all: Material[]; subject: string }) {
+  const [search, setSearch] = useState('')
+  if (!all.length) return <MaterialList items={all} />
+  const inSubject = all.filter((m) => !subject || (m.subject || noSubject) === subject)
+  const items = inSubject.filter((m) => `${m.title} ${m.subject} ${m.topic} ${m.description}`.toLowerCase().includes(search.trim().toLowerCase()))
+  const label = subject ? 'Tìm tài liệu' : 'Tìm môn hoặc tài liệu'
+  return (
+    <>
+      <div className="search"><Search size={17} /><input className="input" type="search" aria-label={label} placeholder={label} value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      {!subject && !search.trim()
+        ? <div className="grid">{subjectsOf(all).map((s) => <SubjectCard key={s} subject={s} count={all.filter((m) => (m.subject || noSubject) === s).length} />)}</div>
+        : items.length ? <MaterialList items={items} /> : <p className="muted">Không có tài liệu nào khớp “{search}”.</p>}
+    </>
+  )
+}
+
 export function MaterialsPage() {
   const teaches = useUser().role !== 'student'
   const query = useMaterials()
   const [adding, setAdding] = useState(false)
-  const [params, setParams] = useSearchParams()
-  const subjects = subjectsOf(query.data ?? [])
-  // A subject disappears from the list once its last material is moved or deleted.
-  const subject = subjects.find((s) => s === params.get('mon')) ?? ''
-  const [search, setSearch] = useState('')
+  const [params] = useSearchParams()
+  // A subject disappears once its last material is moved or deleted; its address then shows the cards again.
+  const subject = subjectsOf(query.data ?? []).find((s) => s === params.get('mon')) ?? ''
   return (
     <div className="stack loose">
       <div className="row between">
-        <h1>Tài liệu</h1>
+        <div>
+          {subject && <Link className="back" to="/tai-lieu"><ArrowLeft size={16} aria-hidden="true" />Tất cả môn</Link>}
+          <h1>{subject || 'Tài liệu'}</h1>
+        </div>
         {teaches && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={18} />Thêm tài liệu</button>}
       </div>
-      <Load query={query}>
-        {(all) => {
-          const items = all.filter((m) => (!subject || (m.subject || noSubject) === subject) && `${m.title} ${m.subject} ${m.topic} ${m.description}`.toLowerCase().includes(search.toLowerCase()))
-          return (
-            <>
-              {subjects.length > 1 && <Tabs value={subject} onChange={(mon) => setParams(mon ? { mon } : {}, { replace: true })} options={[{ value: '', label: 'Tất cả' }, ...subjects.map((s) => ({ value: s, label: s }))]} />}
-              {all.length > 0 && <div className="search"><Search size={17} /><input className="input" type="search" aria-label="Tìm tài liệu" placeholder="Tìm tài liệu" value={search} onChange={(e) => setSearch(e.target.value)} /></div>}
-              {all.length > 0 && !items.length ? <p className="muted">Không có tài liệu nào khớp “{search}”.</p> : <MaterialList items={items} />}
-            </>
-          )
-        }}
-      </Load>
+      <Load query={query}>{(all) => <Browse key={subject} all={all} subject={subject} />}</Load>
       {adding && <MaterialForm subject={subject && subject !== noSubject ? subject : undefined} onClose={() => setAdding(false)} />}
     </div>
   )
