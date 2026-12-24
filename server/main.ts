@@ -4,9 +4,11 @@ import { loadConfig } from './config.ts'
 import { openDb } from './db.ts'
 import { finishExpired } from './routes/attempts.ts'
 import { sweepFiles } from './routes/files.ts'
+import { fileStore } from './storage.ts'
 
 const config = loadConfig()
 const db = await openDb({ url: config.databaseUrl, dir: join(config.dataDir, 'db') })
+const store = await fileStore(config)
 const app = await buildApp({ db, config })
 
 function every(ms: number, job: () => Promise<unknown>) {
@@ -14,7 +16,7 @@ function every(ms: number, job: () => Promise<unknown>) {
 }
 const timers = [
   every(30_000, () => finishExpired(db)),
-  every(3600_000, () => sweepFiles(db, config.dataDir)),
+  every(3600_000, () => sweepFiles(db, store)),
   every(3600_000, () => db.query('delete from sessions where expires_at < now()')),
   every(3600_000, () => db.query('delete from agent_keys where expires_at < now()')),
   every(3600_000, () => db.query(`delete from audit_log where at < now() - interval '1 year'`)),
@@ -30,3 +32,4 @@ process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
 
 await app.listen({ host: config.host, port: config.port })
+await store.tidy().catch((error) => app.log.error(error))

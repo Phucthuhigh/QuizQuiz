@@ -65,8 +65,9 @@ Agent có đúng quyền của người tạo khoá, và không xoá được l�
 2. Đặt một reverse proxy có HTTPS (Caddy, Nginx…) phía trước và khai `TRUST_PROXY=loopback` nếu proxy chạy cùng máy.
 3. `npm ci && npm run build && npm run admin -- … && npm start`, và để systemd hoặc công cụ tương tự giữ tiến trình chạy.
 4. Sao lưu hằng ngày cả Postgres lẫn `DATA_DIR`. Thiếu một trong hai thì khôi phục không đủ.
+5. Muốn để tệp tải lên ở kho S3 riêng tư (như Cloudflare R2) thì đặt `S3_URL`, `S3_KEY_ID` và `S3_SECRET`. Tệp cũ trên đĩa tự chuyển sang.
 
-Bảng dữ liệu tự cập nhật khi khởi động. Tệp tải lên nằm trên đĩa của máy chủ, nên hãy chạy một tiến trình duy nhất.
+Bảng dữ liệu tự cập nhật khi khởi động. Hãy chạy một tiến trình duy nhất.
 
 ## Cấu trúc
 

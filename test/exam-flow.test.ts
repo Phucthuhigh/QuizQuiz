@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import type { Question } from '../server/questions.ts'
 import { sweepFiles } from '../server/routes/files.ts'
+import { fileStore } from '../server/storage.ts'
 import { classroom, examBody, sampleQuestions, settings, startApp } from './helpers.ts'
 
-const { db, signIn } = await startApp()
+const { db, config, signIn } = await startApp()
 
 const rightAnswers = (q: Question[]) => ({ [q[0]!.id]: 1, [q[1]!.id]: [true, false, true, true], [q[2]!.id]: '7.54' })
 
@@ -158,11 +159,8 @@ test('the sweep removes only old files that nothing uses', async () => {
   const [used, unused] = [(await teacher.upload('a.pdf', pdf)).body.id, (await teacher.upload('b.pdf', pdf)).body.id]
   await teacher.post('/materials', { title: 'a', description: '', subject: 'Toán', topic: '', classIds: [], fileId: used, url: null })
   await db.query(`update files set created_at = now() - interval '2 days' where id = any($1::uuid[])`, [[used, unused]])
-  const { mkdtemp, mkdir } = await import('node:fs/promises')
-  const { tmpdir } = await import('node:os')
-  const dir = await mkdtemp(`${tmpdir()}/quizquiz-sweep-`)
-  await mkdir(`${dir}/uploads`)
-  await sweepFiles(db, dir)
+  await sweepFiles(db, await fileStore(config))
+  assert.equal((await teacher.get(`/files/${used}`)).raw, '%PDF-1.7')
   assert.equal((await teacher.get(`/files/${unused}`)).status, 404)
   assert.equal((await teacher.get('/materials')).body.length, 1)
 })

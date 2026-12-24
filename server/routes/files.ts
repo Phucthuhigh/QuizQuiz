@@ -1,12 +1,13 @@
-import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, open, readdir, rename, rm, stat } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { open, rm } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { Transform, type Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../db.ts'
 import { badRequest, HttpError, idOf, notFound, signedIn, userOf, type Ctx, type Role } from '../http.ts'
-import { newToken } from '../security.ts'
+import { fileStore, type FileStore } from '../storage.ts'
 import { teachesAssignment } from './assignments.ts'
 import { teachesClass } from './classes.ts'
 
@@ -28,8 +29,6 @@ const types: Record<string, { mime: string; magic: (head: Buffer) => boolean }> 
 }
 types['.jpeg'] = types['.jpg']!
 
-const uploads = (dataDir: string) => join(dataDir, 'uploads')
-
 function fileName(header: unknown): string {
   try {
     const name = decodeURIComponent(String(header ?? '')).replace(/[\p{Cc}\p{Cf}/\\]/gu, '').trim()
@@ -41,8 +40,7 @@ function fileName(header: unknown): string {
 }
 
 export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
-  const dir = uploads(config.dataDir)
-  await mkdir(dir, { recursive: true })
+  const store = await fileStore(config)
 
   app.addHook('preHandler', signedIn)
   app.addContentTypeParser('application/octet-stream', (_req, payload, next) => next(null, payload))
@@ -54,8 +52,10 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
     if (!type) throw badRequest('Chỉ nhận tệp PDF, Word, Excel, PowerPoint và ảnh PNG, JPG, WEBP')
     if (req.headers['content-type'] !== 'application/octet-stream') throw badRequest('Yêu cầu không hợp lệ')
 
-    const temp = join(dir, `${newToken()}.part`)
+    const id = randomUUID()
+    const temp = join(store.dir, `${id}.part`)
     let size = 0
+    let stored = false
     const limit = new Transform({
       transform(chunk: Buffer, _encoding, next) {
         size += chunk.length
@@ -67,21 +67,25 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
       const handle = await open(temp)
       const { buffer } = await handle.read(Buffer.alloc(16), 0, 16, 0).finally(() => handle.close())
       if (!type.magic(buffer)) throw badRequest('Nội dung tệp không khớp với đuôi tệp')
+      // Before the transaction, so a slow bucket never holds the database.
+      await store.put(temp, id)
+      stored = true
       const file = await db.tx(async (sql) => {
         // Locking the user keeps parallel uploads from slipping past the quota together.
         await sql.query('select 1 from users where id = $1 for update', [user.id])
         const [used] = await sql.query<{ bytes: number }>('select coalesce(sum(size), 0)::float8 as bytes from files where owner_id = $1', [user.id])
         if (used!.bytes + size > quota[user.role]) throw new HttpError(413, 'Bạn đã dùng hết dung lượng lưu trữ')
         const [row] = await sql.query<{ id: string }>(
-          'insert into files (owner_id, name, mime, size) values ($1, $2, $3, $4) returning id, name, mime, size',
-          [user.id, name, type.mime, size],
+          'insert into files (id, owner_id, name, mime, size) values ($1, $2, $3, $4, $5) returning id, name, mime, size',
+          [id, user.id, name, type.mime, size],
         )
-        await rename(temp, join(dir, row!.id))
         return row
       })
+      stored = false
       return reply.code(201).send(file)
     } finally {
       await rm(temp, { force: true })
+      if (stored) await store.remove(id).catch((error) => req.log.error(error))
     }
   })
 
@@ -105,19 +109,19 @@ export async function fileRoutes(app: FastifyInstance, { db, config }: Ctx) {
       [id, user.role === 'admin', user.id, user.role === 'teacher'],
     )
     if (!file) throw notFound('Không tìm thấy tệp này')
+    const content = await store.read(id)
     const inline = file.mime.startsWith('image/') || file.mime === 'application/pdf'
     return reply
       .type(file.mime)
       .header('content-length', file.size)
       .header('content-disposition', `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`)
       .header('cache-control', 'private, max-age=3600')
-      .send(createReadStream(join(dir, id)))
+      .send(content)
   })
 }
 
 /** Deletes uploads nothing points to any more. The delay protects files whose form is still open. */
-export async function sweepFiles(db: Db, dataDir: string) {
-  const dir = uploads(dataDir)
+export async function sweepFiles(db: Db, store: FileStore) {
   const removed = await db.query<{ id: string }>(
     `delete from files f where f.created_at < now() - interval '1 day'
        and not exists (select 1 from materials m where m.file_id = f.id)
@@ -126,11 +130,7 @@ export async function sweepFiles(db: Db, dataDir: string) {
        and not exists (select 1 from users u where u.prefs->>'imageId' = f.id::text)
      returning f.id`,
   )
-  for (const { id } of removed) await rm(join(dir, id), { force: true })
-  // Uploads cut off by a crash.
-  for (const name of await readdir(dir)) {
-    if (!name.endsWith('.part')) continue
-    const { mtimeMs } = await stat(join(dir, name))
-    if (Date.now() - mtimeMs > 864e5) await rm(join(dir, name), { force: true })
-  }
+  // shortcut: a file whose removal fails here stays in storage unseen, list the bucket against the table if that ever adds up.
+  for (const { id } of removed) await store.remove(id)
+  await store.tidy()
 }

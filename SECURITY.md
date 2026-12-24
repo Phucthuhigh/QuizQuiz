@@ -15,7 +15,7 @@ Dùng mục **Security → Report a vulnerability** của kho mã này. Đừng 
 | Cấu hình | Chế độ production không khởi động nếu thiếu tên miền HTTPS. Lỗi máy chủ không lộ chi tiết. |
 | Thư viện | CI chạy `npm audit` ở mỗi lần đẩy mã. |
 | Đăng nhập | Khoá 15 phút sau 10 lần sai, giới hạn tần suất, câu trả lời như nhau cho email có và không tồn tại. Mật khẩu tạm bắt buộc đổi. Đổi mật khẩu thì các thiết bị khác bị đăng xuất. |
-| Tệp tải lên | Chỉ nhận PDF, Word, Excel, PowerPoint và ảnh; kiểm tra nội dung thật thay vì tên tệp; tối đa 25 MB và có hạn mức cho từng người; lưu ngoài thư mục web với tên ngẫu nhiên. |
+| Tệp tải lên | Chỉ nhận PDF, Word, Excel, PowerPoint và ảnh; kiểm tra nội dung thật thay vì tên tệp; tối đa 25 MB và có hạn mức cho từng người; lưu ngoài thư mục web hoặc trong kho S3 riêng tư, với tên ngẫu nhiên. Người dùng luôn mở tệp qua máy chủ, sau khi kiểm tra quyền; kho không có đường dẫn công khai. |
 | Kết nối AI | Khoá là 32 byte ngẫu nhiên, chỉ lưu SHA-256, có hạn dùng và phải nhập mật khẩu mới tạo được. Khoá chỉ mở `/api/mcp`; muốn tải tệp thì khoá có quyền ghi xin một phiếu 15 phút chỉ dùng để tải lên, ngắt khoá thì phiếu cũng hết dùng. Mọi việc đi qua đúng các bước kiểm tra quyền của chủ khoá, không có lệnh xoá. Học sinh không tạo được khoá. Đổi mật khẩu, đổi vai trò hoặc khoá tài khoản thì mọi khoá mất hiệu lực. Email học sinh không gửi cho AI. |
 | Nhật ký | Ghi đăng nhập, thay đổi tài khoản, giao đề, sửa điểm, xoá dữ liệu và mọi thay đổi do AI thực hiện; giữ một năm. |
 

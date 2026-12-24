@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { after } from 'node:test'
 import type { InjectOptions } from 'fastify'
 import { buildApp } from '../server/app.ts'
+import type { Config } from '../server/config.ts'
 import { openDb } from '../server/db.ts'
 import type { Role } from '../server/http.ts'
 import type { Question } from '../server/questions.ts'
@@ -13,10 +14,10 @@ import { hashPassword } from '../server/security.ts'
 export const PASSWORD = 'hoa-phuong-do-2026'
 const origin = 'http://localhost'
 
-export async function startApp() {
+export async function startApp(extra: Partial<Config> = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'quizquiz-'))
   const db = await openDb({ url: process.env.TEST_DATABASE_URL })
-  const config = { production: false, host: '', port: 0, origin, databaseUrl: '', dataDir, trustProxy: '', logger: false }
+  const config = { production: false, host: '', port: 0, origin, databaseUrl: '', dataDir, trustProxy: '', logger: false, ...extra }
   const app = await buildApp({ db, config })
   after(async () => {
     await app.close()
@@ -60,7 +61,7 @@ export async function startApp() {
     if (res.status !== 204) throw new Error(`login failed: ${res.raw}`)
     return { ...c, id: user!.id, email }
   }
-  return { app, db, client, signIn }
+  return { app, db, config, client, signIn }
 }
 
 const base = { imageId: null, explanation: 'BÍ MẬT lời giải' }
