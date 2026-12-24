@@ -80,11 +80,11 @@ test('an agent can send a file from disk and share it, and the upload pass does 
   const sent = await send(authorization)
   assert.equal(sent.statusCode, 201, sent.body)
   const fileId = sent.json().id
-  const share = (classIds: string[]) => use(key, 'share_file', { title: 'Bài 1', topic: 'Hàm số', fileId, classIds })
+  const share = (classIds: string[]) => use(key, 'share_file', { title: 'Bài 1', subject: 'Toán', topic: 'Hàm số', fileId, classIds })
   assert.equal((await share([(await classroom(signIn)).classId])).failed, true, 'not into someone else’s class')
   assert.equal((await share([classId])).failed, false)
   const [shared] = (await student.get('/materials')).body
-  assert.equal(shared.fileName, 'Bài 1.pdf')
+  assert.deepEqual([shared.fileName, shared.subject], ['Bài 1.pdf', 'Toán'])
   assert.equal((await student.get(`/files/${fileId}`)).raw, pdf.toString())
 
   assert.equal((await send(authorization, Buffer.from('<script>'))).statusCode, 400)

@@ -61,7 +61,7 @@ export type Attempt = {
   leaves?: number; canGrade?: boolean
 }
 export type Material = {
-  id: string; title: string; description: string; topic: string; url: string | null; createdAt: string; owner: string; canEdit: boolean
+  id: string; title: string; description: string; subject: string; topic: string; url: string | null; createdAt: string; owner: string; canEdit: boolean
   fileId: string | null; fileName: string | null; mime: string | null; size: number | null; classes: { id: string; name: string }[]
 }
 export type FileInfo = { id: string; name: string; mime: string; size: number }

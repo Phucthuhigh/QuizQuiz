@@ -77,7 +77,7 @@ test('uploads are checked by content, and only the right people can open them', 
 
   const file = (await teacher.upload('Bài "1"\r\nx: y.pdf', PDF)).body
   assert.equal((await student.get(`/files/${file.id}`)).status, 404)
-  const material = { title: 'Bài 1', description: '', topic: '', classIds: [classId], fileId: file.id, url: null }
+  const material = { title: 'Bài 1', description: '', subject: 'Toán', topic: '', classIds: [classId], fileId: file.id, url: null }
   const materialId = (await teacher.post('/materials', material)).body.id
   const opened = await student.get(`/files/${file.id}`)
   assert.equal(opened.status, 200)
@@ -111,7 +111,7 @@ test('nobody can attach a file they do not own to read it', async () => {
   const thief = await signIn('teacher')
   const [q] = sampleQuestions()
   assert.equal((await thief.post('/exams', examBody([{ ...q!, imageId: secret }]))).status, 400)
-  assert.equal((await thief.post('/materials', { title: 'x', description: '', topic: '', classIds: [], fileId: secret, url: null })).status, 400)
+  assert.equal((await thief.post('/materials', { title: 'x', description: '', subject: 'Toán', topic: '', classIds: [], fileId: secret, url: null })).status, 400)
   const prefs = { hue: 285, mode: 'light', background: 'image', imageId: secret, veil: 20, corners: 'soft', textSize: 'normal' }
   assert.equal((await thief.put('/auth/me/prefs', prefs)).status, 400)
   assert.equal((await teacher.put('/auth/me/prefs', prefs)).status, 204)
@@ -119,7 +119,7 @@ test('nobody can attach a file they do not own to read it', async () => {
 
 test('links that could run code are refused', async () => {
   for (const url of ['javascript:alert(1)', 'data:text/html,x', ' javascript:alert(1)', 'file:///etc/passwd']) {
-    const res = await teacher.post('/materials', { title: 'x', description: '', topic: '', classIds: [], fileId: null, url })
+    const res = await teacher.post('/materials', { title: 'x', description: '', subject: 'Toán', topic: '', classIds: [], fileId: null, url })
     assert.equal(res.status, 400, url)
   }
 })
@@ -177,7 +177,7 @@ test('a second teacher shares the class, but not the owner’s own rights', asyn
   assert.equal((await add(teacher, teacher.email)).status, 409)
 
   const file = (await teacher.upload('bai.pdf', PDF)).body.id
-  await teacher.post('/materials', { title: 'Của chủ lớp', description: '', topic: '', classIds: [classId], fileId: file, url: null })
+  await teacher.post('/materials', { title: 'Của chủ lớp', description: '', subject: 'Toán', topic: '', classIds: [classId], fileId: file, url: null })
   const work = (await student.upload('lam.png', PNG)).body.id
   const attempt = (await student.post('/attempts', { assignmentId })).body.id
   assert.equal((await student.post(`/attempts/${attempt}/submit`, { answers: { [essay[0]!.id]: { text: 'x', files: [work] } } })).status, 204)
@@ -206,7 +206,7 @@ test('a second teacher shares the class, but not the owner’s own rights', asyn
   assert.equal(given.status, 201, given.raw)
   const theirs = given.body.ids[0]
   const second = (await student.post('/attempts', { assignmentId: theirs })).body.id
-  await helper.post('/materials', { title: 'Của người dạy cùng', description: '', topic: '', classIds: [classId], fileId: null, url: 'https://example.test' })
+  await helper.post('/materials', { title: 'Của người dạy cùng', description: '', subject: 'Toán', topic: '', classIds: [classId], fileId: null, url: 'https://example.test' })
   assert.equal((await teacher.get(`/assignments/${theirs}/results`)).body.canEdit, true)
   assert.equal((await student.get('/materials')).body.length, 2)
   assert.equal((await student.get(`/classes/${classId}`)).body.teachers, undefined)

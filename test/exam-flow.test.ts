@@ -156,7 +156,7 @@ test('the sweep removes only old files that nothing uses', async () => {
   const teacher = await signIn('teacher')
   const pdf = Buffer.from('%PDF-1.7')
   const [used, unused] = [(await teacher.upload('a.pdf', pdf)).body.id, (await teacher.upload('b.pdf', pdf)).body.id]
-  await teacher.post('/materials', { title: 'a', description: '', topic: '', classIds: [], fileId: used, url: null })
+  await teacher.post('/materials', { title: 'a', description: '', subject: 'Toán', topic: '', classIds: [], fileId: used, url: null })
   await db.query(`update files set created_at = now() - interval '2 days' where id = any($1::uuid[])`, [[used, unused]])
   const { mkdtemp, mkdir } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')

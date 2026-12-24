@@ -7,6 +7,7 @@ import { teachesClass } from './classes.ts'
 const details = z.object({
   title: z.string().trim().min(1, 'Hãy đặt tên tài liệu').max(200, 'Tên tài liệu dài tối đa 200 ký tự'),
   description: z.string().trim().max(1000, 'Mô tả dài tối đa 1000 ký tự'),
+  subject: z.string().trim().min(1, 'Hãy nhập môn học').max(40, 'Tên môn dài tối đa 40 ký tự'),
   topic: z.string().trim().max(60, 'Chủ đề dài tối đa 60 ký tự'),
   classIds: z.array(z.uuid()).max(50),
 })
@@ -40,7 +41,7 @@ export async function materialRoutes(app: FastifyInstance, { db }: Ctx) {
     const student = user.role === 'student'
     // $1: sees everything, $2: the caller. People only learn about their own classes.
     return db.query(
-      `select m.id, m.title, m.description, m.topic, m.url, m.created_at as "createdAt", u.name as owner, ($1 or m.owner_id = $2) as "canEdit",
+      `select m.id, m.title, m.description, m.subject, m.topic, m.url, m.created_at as "createdAt", u.name as owner, ($1 or m.owner_id = $2) as "canEdit",
          m.file_id as "fileId", f.name as "fileName", f.mime, f.size,
          (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name) order by c.name), '[]')
           from material_classes mc join classes c on c.id = mc.class_id
@@ -67,8 +68,8 @@ export async function materialRoutes(app: FastifyInstance, { db }: Ctx) {
         if (!file) throw badRequest('Không tìm thấy tệp vừa tải lên')
       }
       const [created] = await sql.query<{ id: string }>(
-        'insert into materials (owner_id, title, description, topic, file_id, url) values ($1, $2, $3, $4, $5, $6) returning id',
-        [user.id, body.title, body.description, body.topic, body.fileId, body.url],
+        'insert into materials (owner_id, title, description, subject, topic, file_id, url) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+        [user.id, body.title, body.description, body.subject, body.topic, body.fileId, body.url],
       )
       await share(sql, created!.id, user.id, body.classIds)
       return created
@@ -80,7 +81,9 @@ export async function materialRoutes(app: FastifyInstance, { db }: Ctx) {
     const body = details.parse(req.body)
     await db.tx(async (sql) => {
       const row = await managedMaterial(sql, userOf(req), idOf(req))
-      await sql.query('update materials set title = $2, description = $3, topic = $4 where id = $1', [row.id, body.title, body.description, body.topic])
+      await sql.query('update materials set title = $2, description = $3, subject = $4, topic = $5 where id = $1', [
+        row.id, body.title, body.description, body.subject, body.topic,
+      ])
       await share(sql, row.id, row.owner_id, body.classIds)
     })
     return done(reply)

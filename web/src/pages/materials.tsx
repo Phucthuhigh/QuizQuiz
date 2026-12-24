@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { Download, ExternalLink, FileText, Image, Link2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { api, fileUrl, MAX_UPLOAD_MB, uploadFile, type ClassInfo, type Material } from '../api.ts'
 import emptyMaterial from '../assets/empty-material.webp'
 import { formatDay, formatSize } from '../format.ts'
 import { useUser } from '../session.ts'
-import { Choices, Confirm, Dialog, Empty, Field, Load, useAction } from '../ui.tsx'
+import { Choices, Confirm, Dialog, Empty, Field, Load, Tabs, useAction } from '../ui.tsx'
 
 export function ClassPicker({ classes, value, onChange }: { classes: ClassInfo[]; value: string[]; onChange: (ids: string[]) => void }) {
   if (!classes.length) return <p className="muted small">Bạn chưa có lớp nào đang hoạt động.</p>
@@ -21,15 +22,20 @@ export function ClassPicker({ classes, value, onChange }: { classes: ClassInfo[]
   )
 }
 
-function MaterialForm({ item, onClose }: { item?: Material; onClose: () => void }) {
+const useMaterials = () => useQuery({ queryKey: ['materials'], queryFn: () => api.get<Material[]>('/materials') })
+const noSubject = 'Chưa xếp môn'
+const subjectsOf = (items: Material[]) => [...new Set(items.map((m) => m.subject || noSubject))].sort((a, b) => a.localeCompare(b, 'vi'))
+
+function MaterialForm({ item, subject = 'Toán', onClose }: { item?: Material; subject?: string; onClose: () => void }) {
   const { busy, run } = useAction()
   const classes = useQuery({ queryKey: ['classes'], queryFn: () => api.get<ClassInfo[]>('/classes') })
+  const known = [...new Set([...(useMaterials().data ?? []), ...(classes.data ?? [])].map((x) => x.subject).filter(Boolean))]
   const [classIds, setClassIds] = useState(item?.classes.map((c) => c.id) ?? [])
   const [source, setSource] = useState<'file' | 'link'>('file')
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    const details = { title: data.get('title'), description: data.get('description'), topic: data.get('topic'), classIds }
+    const details = { title: data.get('title'), description: data.get('description'), subject: data.get('subject'), topic: data.get('topic'), classIds }
     const ok = await run(async () => {
       if (item) return api.put(`/materials/${item.id}`, details)
       const fileId = source === 'file' ? (await uploadFile(data.get('file') as File)).id : null
@@ -49,7 +55,11 @@ function MaterialForm({ item, onClose }: { item?: Material; onClose: () => void 
           </>
         )}
         <Field label="Tên tài liệu"><input className="input" name="title" defaultValue={item?.title} required maxLength={200} /></Field>
-        <Field label="Chủ đề" hint="Tài liệu cùng chủ đề được xếp chung một nhóm."><input className="input" name="topic" defaultValue={item?.topic} maxLength={60} placeholder="Khảo sát hàm số" /></Field>
+        <div className="two">
+          <Field label="Môn học"><input className="input" name="subject" list="subjects" defaultValue={item ? item.subject : subject} required maxLength={40} /></Field>
+          <Field label="Chủ đề" hint="Tài liệu cùng chủ đề được xếp chung một nhóm."><input className="input" name="topic" defaultValue={item?.topic} maxLength={60} placeholder="Khảo sát hàm số" /></Field>
+        </div>
+        <datalist id="subjects">{known.map((s) => <option key={s} value={s} />)}</datalist>
         <Field label="Ghi chú"><textarea className="input" name="description" defaultValue={item?.description} maxLength={1000} /></Field>
         <div className="stack tight">
           <span className="legend">Chia sẻ với lớp</span>
@@ -68,34 +78,39 @@ export function MaterialList({ items }: { items: Material[] }) {
   const [editing, setEditing] = useState<Material>()
   const [removing, setRemoving] = useState<Material>()
   if (!items.length) return <div className="card"><Empty image={emptyMaterial} title="Chưa có tài liệu nào" text={teaches ? 'Thêm bài giảng, đề cương hay đường dẫn rồi chia sẻ với lớp.' : 'Tài liệu giáo viên chia sẻ sẽ hiện ở đây.'} /></div>
-  const topics = Map.groupBy(items, (m) => m.topic || 'Tài liệu chung')
+  const topicsOf = (subject: string) => Map.groupBy(items.filter((m) => (m.subject || noSubject) === subject), (m) => m.topic || 'Tài liệu chung')
   return (
     <div className="stack loose">
-      {[...topics].map(([topic, group]) => (
-        <section key={topic} className="card">
-          <h2>{topic}</h2>
-          <ul className="list">
-            {group.map((m) => {
-              const Icon = m.url ? Link2 : m.mime!.startsWith('image/') ? Image : FileText
-              return (
-                <li key={m.id}>
-                  <Icon size={22} aria-hidden="true" />
-                  <div className="grow">
-                    <a className="title" href={m.url ?? fileUrl(m.fileId!)} target="_blank" rel="noopener noreferrer">{m.title}</a>
-                    {m.description && <p className="small pre">{m.description}</p>}
-                    <div className="muted small">{m.url ? new URL(m.url).host : formatSize(m.size!)} · {formatDay(m.createdAt)}{teaches && !m.canEdit && ` · ${m.owner}`} · {m.classes.length ? m.classes.map((c) => c.name).join(', ') : 'Chưa chia sẻ'}</div>
-                  </div>
-                  {m.url ? <ExternalLink size={17} aria-hidden="true" /> : <a className="icon-btn" href={fileUrl(m.fileId!)} download={m.fileName!} aria-label={`Tải ${m.title}`} title="Tải về"><Download size={17} /></a>}
-                  {teaches && m.canEdit && (
-                    <>
-                      <button className="icon-btn" aria-label={`Sửa ${m.title}`} title="Sửa" onClick={() => setEditing(m)}><Pencil size={17} /></button>
-                      <button className="icon-btn" aria-label={`Xoá ${m.title}`} title="Xoá" onClick={() => setRemoving(m)}><Trash2 size={17} /></button>
-                    </>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+      {subjectsOf(items).map((subject) => (
+        <section key={subject} className="stack">
+          <h2>{subject}</h2>
+          {[...topicsOf(subject)].map(([topic, group]) => (
+            <section key={topic} className="card">
+              <h3>{topic}</h3>
+              <ul className="list">
+                {group.map((m) => {
+                  const Icon = m.url ? Link2 : m.mime!.startsWith('image/') ? Image : FileText
+                  return (
+                    <li key={m.id}>
+                      <Icon size={22} aria-hidden="true" />
+                      <div className="grow">
+                        <a className="title" href={m.url ?? fileUrl(m.fileId!)} target="_blank" rel="noopener noreferrer">{m.title}</a>
+                        {m.description && <p className="small pre">{m.description}</p>}
+                        <div className="muted small">{m.url ? new URL(m.url).host : formatSize(m.size!)} · {formatDay(m.createdAt)}{teaches && !m.canEdit && ` · ${m.owner}`} · {m.classes.length ? m.classes.map((c) => c.name).join(', ') : 'Chưa chia sẻ'}</div>
+                      </div>
+                      {m.url ? <ExternalLink size={17} aria-hidden="true" /> : <a className="icon-btn" href={fileUrl(m.fileId!)} download={m.fileName!} aria-label={`Tải ${m.title}`} title="Tải về"><Download size={17} /></a>}
+                      {teaches && m.canEdit && (
+                        <>
+                          <button className="icon-btn" aria-label={`Sửa ${m.title}`} title="Sửa" onClick={() => setEditing(m)}><Pencil size={17} /></button>
+                          <button className="icon-btn" aria-label={`Xoá ${m.title}`} title="Xoá" onClick={() => setRemoving(m)}><Trash2 size={17} /></button>
+                        </>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
         </section>
       ))}
       {editing && <MaterialForm item={editing} onClose={() => setEditing(undefined)} />}
@@ -109,8 +124,12 @@ export function MaterialList({ items }: { items: Material[] }) {
 
 export function MaterialsPage() {
   const teaches = useUser().role !== 'student'
-  const query = useQuery({ queryKey: ['materials'], queryFn: () => api.get<Material[]>('/materials') })
+  const query = useMaterials()
   const [adding, setAdding] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const subjects = subjectsOf(query.data ?? [])
+  // A subject disappears from the list once its last material is moved or deleted.
+  const subject = subjects.find((s) => s === params.get('mon')) ?? ''
   const [search, setSearch] = useState('')
   return (
     <div className="stack loose">
@@ -120,16 +139,17 @@ export function MaterialsPage() {
       </div>
       <Load query={query}>
         {(all) => {
-          const items = all.filter((m) => `${m.title} ${m.topic} ${m.description}`.toLowerCase().includes(search.toLowerCase()))
+          const items = all.filter((m) => (!subject || (m.subject || noSubject) === subject) && `${m.title} ${m.subject} ${m.topic} ${m.description}`.toLowerCase().includes(search.toLowerCase()))
           return (
             <>
+              {subjects.length > 1 && <Tabs value={subject} onChange={(mon) => setParams(mon ? { mon } : {}, { replace: true })} options={[{ value: '', label: 'Tất cả' }, ...subjects.map((s) => ({ value: s, label: s }))]} />}
               {all.length > 0 && <div className="search"><Search size={17} /><input className="input" type="search" aria-label="Tìm tài liệu" placeholder="Tìm tài liệu" value={search} onChange={(e) => setSearch(e.target.value)} /></div>}
               {all.length > 0 && !items.length ? <p className="muted">Không có tài liệu nào khớp “{search}”.</p> : <MaterialList items={items} />}
             </>
           )
         }}
       </Load>
-      {adding && <MaterialForm onClose={() => setAdding(false)} />}
+      {adding && <MaterialForm subject={subject && subject !== noSubject ? subject : undefined} onClose={() => setAdding(false)} />}
     </div>
   )
 }

@@ -115,10 +115,10 @@ function buildServer(call: Call, canWrite: boolean, startUpload: () => object) {
   write('start_upload', `Lấy phiếu tải tệp từ máy lên (PDF, Word, Excel, PowerPoint, ảnh; mỗi tệp tối đa 25 MB). Một phiếu dùng cho nhiều tệp trong ${UPLOAD_MINUTES} phút. Tải xong mỗi tệp được một mã, dùng mã đó với share_file hoặc làm hình trong đề.`, {},
     async () => startUpload())
   write('share_file', 'Chia sẻ một tệp đã tải lên cho các lớp, học sinh xem được ngay. classIds rỗng thì chỉ giáo viên thấy.',
-    { title: z.string(), fileId: id.describe('Mã nhận được khi tải tệp lên'), topic: z.string().optional().describe('Tài liệu cùng chủ đề được xếp chung một nhóm'), description: z.string().optional(), classIds: z.array(id) },
+    { title: z.string(), fileId: id.describe('Mã nhận được khi tải tệp lên'), subject: examFields.subject, topic: z.string().optional().describe('Trong một môn, tài liệu cùng chủ đề được xếp chung một nhóm'), description: z.string().optional(), classIds: z.array(id) },
     ({ topic = '', description = '', ...rest }) => call('POST', '/materials', { ...rest, topic, description, url: null }))
   write('share_link', 'Chia sẻ một đường dẫn tài liệu cho các lớp',
-    { title: z.string(), url: z.string(), topic: z.string().optional(), description: z.string().optional(), classIds: z.array(id) },
+    { title: z.string(), url: z.string(), subject: examFields.subject, topic: z.string().optional(), description: z.string().optional(), classIds: z.array(id) },
     ({ topic = '', description = '', ...rest }) => call('POST', '/materials', { ...rest, topic, description, fileId: null }))
   return server
 }
