@@ -99,3 +99,7 @@ export async function classroom(signIn: (role: Role) => Promise<Client>, over: P
   const assignmentId = assigned.body.ids[0] as string
   return { teacher, student, classId, joinCode, examId, assignmentId, questions }
 }
+
+/** The smallest files the upload check accepts. */
+export const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(64)])
+export const PDF = Buffer.from('%PDF-1.7 bài giảng')

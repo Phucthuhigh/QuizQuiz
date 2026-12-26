@@ -15,6 +15,7 @@ import { authRoutes, cookieName } from './routes/auth.ts'
 import { classRoutes } from './routes/classes.ts'
 import { examRoutes } from './routes/exams.ts'
 import { fileRoutes } from './routes/files.ts'
+import { homeworkRoutes } from './routes/homework.ts'
 import { materialRoutes } from './routes/materials.ts'
 import { mcpRoutes, type UploadPasses } from './routes/mcp.ts'
 import { hashToken, newToken } from './security.ts'
@@ -146,6 +147,7 @@ export async function buildApp(ctx: Ctx) {
   await app.register((a) => classRoutes(a, ctx), { prefix: '/api/classes' })
   await app.register((a) => examRoutes(a, ctx), { prefix: '/api/exams' })
   await app.register((a) => assignmentRoutes(a, ctx), { prefix: '/api/assignments' })
+  await app.register((a) => homeworkRoutes(a, ctx), { prefix: '/api/homework' })
   await app.register((a) => attemptRoutes(a, ctx), { prefix: '/api/attempts' })
   await app.register((a) => materialRoutes(a, ctx), { prefix: '/api/materials' })
   await app.register((a) => fileRoutes(a, ctx), { prefix: '/api/files' })

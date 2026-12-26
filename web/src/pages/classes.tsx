@@ -9,6 +9,7 @@ import { downloadCsv, formatDateTime, formatNumber, monogram } from '../format.t
 import { useUser } from '../session.ts'
 import { Confirm, copy, Dialog, Empty, Field, Load, Tabs, toast, useAction } from '../ui.tsx'
 import { StudentRows, TeacherRows } from './assignments.tsx'
+import { HomeworkBoard } from './homework.tsx'
 import { MaterialList } from './materials.tsx'
 
 /** A stable colour offset per class, so each class keeps its own colour in any theme. */
@@ -291,7 +292,7 @@ function ClassMaterials({ classId }: { classId: string }) {
   return <Load query={query}>{(all) => <MaterialList items={all.filter((m) => m.classes.some((c) => c.id === classId))} />}</Load>
 }
 
-type Tab = 'bang-tin' | 'bai-giao' | 'hoc-sinh' | 'tai-lieu' | 'giao-vien'
+type Tab = 'bang-tin' | 'bai-tap' | 'bai-giao' | 'hoc-sinh' | 'tai-lieu' | 'giao-vien'
 
 export function ClassPage() {
   const { id } = useParams()
@@ -330,12 +331,14 @@ export function ClassPage() {
           {info.description && <p className="pre">{info.description}</p>}
           <Tabs value={tab} onChange={(muc) => setParams({ muc }, { replace: true })} options={[
             { value: 'bang-tin', label: 'Bảng tin' },
-            { value: 'bai-giao', label: 'Bài giao' },
+            { value: 'bai-tap', label: 'Bài tập' },
+            { value: 'bai-giao', label: teaches ? 'Bài giao' : 'Bài thi' },
             ...(teaches ? [{ value: 'hoc-sinh' as const, label: info.waiting ? `Học sinh và điểm (${info.waiting} chờ duyệt)` : 'Học sinh và điểm' }] : []),
             { value: 'tai-lieu', label: 'Tài liệu' },
             ...(teaches ? [{ value: 'giao-vien' as const, label: 'Giáo viên' }] : []),
           ]} />
           {tab === 'bang-tin' && <Board classId={info.id} posts={info.posts} teaches={teaches} />}
+          {tab === 'bai-tap' && <HomeworkBoard classId={info.id} />}
           {tab === 'bai-giao' && <ClassAssignments classId={info.id} teaches={teaches} />}
           {tab === 'hoc-sinh' && teaches && <GradebookTable info={info} />}
           {tab === 'giao-vien' && teaches && <Teachers info={info} />}

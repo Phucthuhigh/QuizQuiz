@@ -14,7 +14,7 @@ const actionNames: Record<string, string> = {
   'user.update': 'Sửa tài khoản', 'user.reset_password': 'Cấp lại mật khẩu', 'class.archive': 'Lưu trữ lớp', 'class.restore': 'Mở lại lớp',
   'class.approve_member': 'Duyệt học sinh vào lớp', 'class.reject_member': 'Từ chối học sinh', 'class.remove_member': 'Đưa học sinh khỏi lớp',
   'class.add_teacher': 'Thêm giáo viên vào lớp', 'class.remove_teacher': 'Đưa giáo viên khỏi lớp', 'exam.delete': 'Xoá đề', 'assignment.create': 'Giao đề', 'assignment.delete': 'Xoá bài giao',
-  'attempt.mark': 'Chấm tự luận', 'material.delete': 'Xoá tài liệu', 'agent.connect': 'Kết nối AI', 'agent.disconnect': 'Ngắt kết nối AI', 'agent.write': 'AI thực hiện',
+  'attempt.mark': 'Chấm tự luận', 'material.delete': 'Xoá tài liệu', 'homework.mark': 'Chấm bài tập', 'homework.redo': 'Trả bài tập làm lại', 'homework.delete': 'Xoá bài tập', 'agent.connect': 'Kết nối AI', 'agent.disconnect': 'Ngắt kết nối AI', 'agent.write': 'AI thực hiện',
 }
 
 function OverviewCards() {

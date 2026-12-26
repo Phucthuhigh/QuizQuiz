@@ -65,6 +65,21 @@ export type Material = {
   fileId: string | null; fileName: string | null; mime: string | null; size: number | null; classes: { id: string; name: string }[]
 }
 export type FileInfo = { id: string; name: string; mime: string; size: number }
+export type Homework = {
+  id: string; title: string; body: string; dueAt: string | null; allowLate: boolean; createdAt: string; classId: string; className: string; subject: string
+}
+export type HomeworkWork = {
+  files: FileInfo[]; note: string; submittedAt: string | null; redo: boolean; score: number | null; comment: string; gradedAt: string | null
+}
+/** pages: files in the student's draft or finished work. */
+export type StudentHomework = Homework & Omit<HomeworkWork, 'files'> & { late: boolean; canEdit: boolean; pages: number }
+export type TeacherHomework = Homework & { students: number; submitted: number; toGrade: number }
+export type HomeworkDetails = Homework & { files: FileInfo[]; canEdit: boolean; work: HomeworkWork | null }
+export type HomeworkOfTeacher = Homework & {
+  files: FileInfo[]; canEdit: boolean
+  works: (HomeworkWork & { studentId: string; name: string; submittedAt: string; late: boolean })[]
+  missing: { id: string; name: string; redo: boolean }[]
+}
 export type Account = { id: string; email: string; name: string; role: Role; status: 'active' | 'pending' | 'disabled'; createdAt: string }
 export type Paged<K extends string, T> = Record<K, T[]> & { total: number; pageSize: number }
 export type AuditEntry = { id: string; at: string; action: string; target: string; ip: string; actor: string | null }

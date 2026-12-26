@@ -5,6 +5,7 @@ import { ClassPage, ClassesPage } from './pages/classes.tsx'
 import { DashboardPage } from './pages/dashboard.tsx'
 import { ExamsPage } from './pages/exams.tsx'
 import { GatePage } from './pages/gate.tsx'
+import { HomeworkBoard } from './pages/homework.tsx'
 import { MaterialsPage } from './pages/materials.tsx'
 import { SettingsPage } from './pages/settings.tsx'
 import { Shell, SignedIn } from './shell.tsx'
@@ -42,6 +43,8 @@ export const router = createBrowserRouter([
               { path: '/de/:id/ket-qua', lazy: async () => ({ Component: (await import('./pages/results.tsx')).ExamResultsPage }) },
               { path: '/bai-giao', element: <AssignmentsPage /> },
               { path: '/bai-giao/:id', lazy: async () => ({ Component: (await import('./pages/results.tsx')).ResultsPage }) },
+              { path: '/bai-tap', element: <HomeworkBoard /> },
+              { path: '/bai-tap/:id', lazy: async () => ({ Component: (await import('./pages/homework-detail.tsx')).HomeworkPage }) },
               { path: '/thi/:code', lazy: async () => ({ Component: (await import('./pages/intro.tsx')).IntroPage }) },
               { path: '/tai-lieu', element: <MaterialsPage /> },
               { path: '/quan-tri', element: <AdminPage /> },

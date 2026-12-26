@@ -4,6 +4,7 @@ import { loadConfig } from './config.ts'
 import { openDb } from './db.ts'
 import { finishExpired } from './routes/attempts.ts'
 import { sweepFiles } from './routes/files.ts'
+import { submitDrafts } from './routes/homework.ts'
 import { fileStore } from './storage.ts'
 
 const config = loadConfig()
@@ -16,6 +17,7 @@ function every(ms: number, job: () => Promise<unknown>) {
 }
 const timers = [
   every(30_000, () => finishExpired(db)),
+  every(30_000, () => submitDrafts(db)),
   every(3600_000, () => sweepFiles(db, store)),
   every(3600_000, () => db.query('delete from sessions where expires_at < now()')),
   every(3600_000, () => db.query('delete from agent_keys where expires_at < now()')),

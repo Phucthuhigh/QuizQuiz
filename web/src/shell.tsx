@@ -1,4 +1,4 @@
-import { BookOpen, ClipboardCheck, FileText, Home, LogOut, Settings, ShieldCheck, Users } from 'lucide-react'
+import { BookOpen, ClipboardCheck, FileText, Home, LogOut, NotebookPen, Settings, ShieldCheck, Users } from 'lucide-react'
 import { useEffect, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { api, type Role } from './api.ts'
@@ -100,7 +100,8 @@ export function Shell() {
           <NavLink to="/" end><Home size={19} />Trang chủ</NavLink>
           <NavLink to="/lop"><Users size={19} />Lớp học</NavLink>
           {teaches && <NavLink to="/de"><FileText size={19} />Đề thi</NavLink>}
-          <NavLink to="/bai-giao"><ClipboardCheck size={19} />Bài giao</NavLink>
+          <NavLink to="/bai-tap"><NotebookPen size={19} />Bài tập</NavLink>
+          <NavLink to="/bai-giao"><ClipboardCheck size={19} />{teaches ? 'Bài giao' : 'Bài thi'}</NavLink>
           <NavLink to="/tai-lieu"><BookOpen size={19} />Tài liệu</NavLink>
           {user.role === 'admin' && <NavLink to="/quan-tri"><ShieldCheck size={19} />Quản trị</NavLink>}
           <NavLink to="/cai-dat"><Settings size={19} />Cài đặt</NavLink>

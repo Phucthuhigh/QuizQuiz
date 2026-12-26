@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { PASSWORD, classroom, examBody, sampleQuestions, settings, startApp } from './helpers.ts'
+import { classroom, examBody, PASSWORD, PDF, PNG, sampleQuestions, settings, startApp } from './helpers.ts'
 
 const { app, client, signIn, db } = await startApp()
 const room = await classroom(signIn)
@@ -9,8 +9,6 @@ const { teacher, student, classId, joinCode, examId, assignmentId } = room
 const outsider = await signIn('student')
 const rival = await signIn('teacher')
 const admin = await signIn('admin')
-const PNG = Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), Buffer.alloc(64)])
-const PDF = Buffer.from('%PDF-1.7 bài giảng')
 
 test('every API route refuses anonymous callers', async () => {
   const id = classId
@@ -20,6 +18,7 @@ test('every API route refuses anonymous callers', async () => {
     ['GET', '/exams'], ['POST', '/exams'], ['GET', `/exams/${examId}`], ['PUT', `/exams/${examId}`], ['DELETE', `/exams/${examId}`],
     ['GET', '/assignments'], ['POST', '/assignments'], ['GET', '/assignments/by-code/ABC'], ['GET', `/assignments/${assignmentId}/results`],
     ['POST', '/attempts'], ['GET', `/attempts/${id}`], ['PUT', `/attempts/${id}/marks`],
+    ['GET', '/homework'], ['POST', '/homework'], ['GET', `/homework/${id}`], ['PUT', `/homework/${id}/work`], ['PUT', `/homework/${id}/works/${id}`],
     ['GET', '/materials'], ['POST', '/materials'], ['GET', `/files/${id}`], ['PUT', '/auth/me/prefs'], ['PUT', '/auth/me/password'],
   ]
   for (const [method, url] of routes) assert.equal((await client().send(method as 'GET', url)).status, 401, `${method} ${url}`)

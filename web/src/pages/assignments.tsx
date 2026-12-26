@@ -75,7 +75,7 @@ export function AssignmentsPage() {
   return (
     <div className="stack loose">
       <div className="row between">
-        <h1>Bài giao</h1>
+        <h1>{student ? 'Bài thi' : 'Bài giao'}</h1>
         {student ? <CodeForm /> : <Link className="btn primary" to="/de">Chọn đề để giao</Link>}
       </div>
       <Load query={query}>
