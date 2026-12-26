@@ -43,6 +43,14 @@ const questions = z
   )
   .describe('Toàn bộ câu hỏi theo thứ tự')
 
+const homeworkFields = {
+  title: z.string(),
+  body: z.string().describe('Lời dặn hoặc đề bài'),
+  fileIds: z.array(id).describe('Tệp đề bài, dùng mã nhận được khi tải lên bằng start_upload'),
+  dueAt: z.iso.datetime({ offset: true }).transform((at) => new Date(at).toISOString()).nullable().describe('Hạn nộp kèm múi giờ, ví dụ 2027-01-05T21:00:00+07:00; null là không có hạn'),
+  allowLate: z.boolean().describe('Cho nộp trễ, mặc định là có'),
+}
+
 const filled = (list: z.infer<typeof questions>) => list.map((q) => ({ imageId: null, explanation: '', ...q, id: q.id ?? randomUUID() }))
 
 type Call = (method: 'GET' | 'POST' | 'PUT', path: string, body?: object) => Promise<any>
@@ -114,16 +122,14 @@ function buildServer(call: Call, canWrite: boolean, startUpload: () => object) {
   write('grade_essay', 'Chấm một câu tự luận trong bài đã nộp', { attemptId: id, questionId: id, points: z.number().min(0), comment: z.string() },
     ({ attemptId, ...mark }) => call('PUT', `/attempts/${attemptId}/marks`, mark))
   write('assign_homework', 'Giao bài tập về nhà, học sinh thấy ngay và nộp bằng ảnh chụp vở hoặc tệp',
-    {
-      title: z.string(),
-      body: z.string().optional().describe('Lời dặn hoặc đề bài'),
-      fileIds: z.array(id).optional().describe('Tệp đề bài, dùng mã nhận được khi tải lên bằng start_upload'),
-      classIds: z.array(id),
-      dueAt: z.iso.datetime({ offset: true }).nullable().describe('Hạn nộp kèm múi giờ, ví dụ 2027-01-05T21:00:00+07:00; null là không có hạn'),
-      allowLate: z.boolean().optional().describe('Cho nộp trễ, mặc định là có'),
-    },
-    ({ body = '', fileIds = [], dueAt, allowLate = true, ...rest }) =>
-      call('POST', '/homework', { ...rest, body, fileIds, dueAt: dueAt && new Date(dueAt).toISOString(), allowLate }))
+    { ...z.object(homeworkFields).partial({ body: true, fileIds: true, allowLate: true }).shape, classIds: z.array(id) },
+    ({ body = '', fileIds = [], allowLate = true, ...rest }) => call('POST', '/homework', { ...rest, body, fileIds, allowLate }))
+  write('update_homework', 'Sửa bài tập về nhà đã giao, ví dụ đổi hạn nộp. Chỉ gửi phần cần đổi.', { homeworkId: id, ...z.object(homeworkFields).partial().shape },
+    async ({ homeworkId, ...changes }) => {
+      const { title, body, files, dueAt, allowLate } = await call('GET', `/homework/${homeworkId}`)
+      const current = { title, body, fileIds: files.map((f: { id: string }) => f.id), dueAt: dueAt && new Date(dueAt).toISOString(), allowLate }
+      return call('PUT', `/homework/${homeworkId}`, { ...current, ...changes })
+    })
   write('mark_homework', 'Chấm bài tập về nhà một học sinh đã nộp, hoặc trả lại để làm lại',
     { homeworkId: id, studentId: id, score: z.number().min(0).max(10).nullable().describe('Điểm trên 10; null là chỉ nhận xét'), comment: z.string(), redo: z.boolean().optional().describe('true là trả lại để làm lại') },
     ({ homeworkId, studentId, redo = false, ...mark }) => call('PUT', `/homework/${homeworkId}/works/${studentId}`, { ...mark, redo }))

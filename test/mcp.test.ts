@@ -92,6 +92,10 @@ test('an agent can send a file from disk and share it, and the upload pass does 
   const homeworkId = given.data.ids[0]
   const task = (await student.get(`/homework/${homeworkId}`)).body
   assert.deepEqual([task.files[0].id, new Date(task.dueAt).toISOString(), task.allowLate], [fileId, '2099-01-05T14:00:00.000Z', true])
+  assert.equal((await use(key, 'update_homework', { homeworkId, title: 'Tự luyện 2' })).failed, false)
+  assert.equal((await use(key, 'update_homework', { homeworkId, dueAt: '2099-01-06T23:59:00+07:00' })).failed, false)
+  const edited = (await student.get(`/homework/${homeworkId}`)).body
+  assert.deepEqual([edited.title, new Date(edited.dueAt).toISOString(), edited.files[0].id], ['Tự luyện 2', '2099-01-06T16:59:00.000Z', fileId])
   await student.put(`/homework/${homeworkId}/work`, { fileIds: [], note: 'x = 2', submit: true })
   assert.equal((await use(key, 'get_homework', { homeworkId })).data.works[0].note, 'x = 2')
   assert.equal((await use(key, 'mark_homework', { homeworkId, studentId: student.id, score: 9, comment: '' })).failed, false)
