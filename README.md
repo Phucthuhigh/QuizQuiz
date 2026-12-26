@@ -42,7 +42,7 @@ File được đọc ngay trong trình duyệt. **Dán văn bản** dùng cùng 
 
 ## Kết nối AI agent (MCP)
 
-Claude Code, Codex, Cursor và các agent hỗ trợ [MCP](https://modelcontextprotocol.io) có thể xem lớp, soạn đề, giao đề, đọc điểm, chấm tự luận và tải tài liệu lên thay giáo viên.
+Claude Code, Codex, Cursor và các agent hỗ trợ [MCP](https://modelcontextprotocol.io) có thể xem lớp, soạn đề, giao đề, giao và chấm bài tập về nhà, đọc điểm, chấm tự luận và tải tài liệu lên thay giáo viên.
 
 1. Vào **Cài đặt → Kết nối AI → Thêm kết nối**, chọn *Chỉ xem* hoặc *Xem, soạn, giao và chấm*.
 2. Chép lệnh hiện ra và chạy trong terminal. Với Claude Code:

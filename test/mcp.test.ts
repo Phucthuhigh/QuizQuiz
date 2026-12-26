@@ -87,6 +87,16 @@ test('an agent can send a file from disk and share it, and the upload pass does 
   assert.deepEqual([shared.fileName, shared.subject], ['Bài 1.pdf', 'Toán'])
   assert.equal((await student.get(`/files/${fileId}`)).raw, pdf.toString())
 
+  const given = await use(key, 'assign_homework', { title: 'Tự luyện', fileIds: [fileId], classIds: [classId], dueAt: '2099-01-05T21:00:00+07:00' })
+  assert.equal(given.failed, false, given.text)
+  const homeworkId = given.data.ids[0]
+  const task = (await student.get(`/homework/${homeworkId}`)).body
+  assert.deepEqual([task.files[0].id, new Date(task.dueAt).toISOString(), task.allowLate], [fileId, '2099-01-05T14:00:00.000Z', true])
+  await student.put(`/homework/${homeworkId}/work`, { fileIds: [], note: 'x = 2', submit: true })
+  assert.equal((await use(key, 'get_homework', { homeworkId })).data.works[0].note, 'x = 2')
+  assert.equal((await use(key, 'mark_homework', { homeworkId, studentId: student.id, score: 9, comment: '' })).failed, false)
+  assert.equal((await use(key, 'list_homework')).data[0].toGrade, 0)
+
   assert.equal((await send(authorization, Buffer.from('<script>'))).statusCode, 400)
   assert.equal((await send(`Bearer ${key}`)).statusCode, 401, 'the key itself is not a pass')
   for (const url of ['/api/exams', `/api/files/${fileId}`, '/api/mcp']) {
